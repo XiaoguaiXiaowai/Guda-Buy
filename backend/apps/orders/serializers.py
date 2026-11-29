@@ -29,13 +29,6 @@ class OrderCreateRequestSerializer(OrderPreviewRequestSerializer):
     remark = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
 
 
-class ShipOrderSerializer(serializers.Serializer):
-    tracking_no = serializers.RegexField(
-        r"^[A-Za-z0-9-]{5,40}$",
-        error_messages={"invalid": "运单号需为 5–40 位字母、数字或短横线"},
-    )
-
-
 # ---------------------------------------------------------------------------
 # 出参
 # ---------------------------------------------------------------------------
@@ -140,10 +133,6 @@ class OrderDetailSerializer(OrderBriefSerializer):
     cancelled_at = serializers.DateTimeField(allow_null=True)
     payments = OrderPaymentSerializer(many=True)
     status_logs = OrderStatusLogSerializer(many=True)
-
-
-class AdminOrderBriefSerializer(OrderBriefSerializer):
-    user = OrderUserSerializer()
 
 
 class OrderSummarySerializer(serializers.Serializer):

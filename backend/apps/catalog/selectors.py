@@ -296,6 +296,14 @@ def admin_product_queryset(params):
     search = (params.get("search") or "").strip()[:MAX_SEARCH_LENGTH]
     if search:
         queryset = queryset.filter(name__icontains=search)
+    if (params.get("stock") or "").strip().lower() == "low":
+        low_stock_products = Sku.objects.filter(
+            is_deleted=False,
+            status=Sku.Status.ON_SALE,
+            stock__lte=settings.CATALOG_LOW_STOCK_THRESHOLD,
+            product__is_deleted=False,
+        ).values("product_id")
+        queryset = queryset.filter(id__in=low_stock_products)
     return queryset.order_by("-created_at", "-id")
 
 

@@ -55,7 +55,11 @@ def _resolve_required_perms(view, method: str) -> tuple[str, ...]:
     if not declared:
         return ()
     if isinstance(declared, dict):
-        declared = declared.get(method.upper(), ())
+        method = method.upper()
+        # HEAD 与 GET 同权；OPTIONS 仅暴露允许方法，不参与业务权限判定
+        if method == "HEAD":
+            method = "GET"
+        declared = declared.get(method, ())
     if isinstance(declared, str):
         return (declared,)
     if isinstance(declared, Iterable):
@@ -86,6 +90,8 @@ class HasConsolePermission(BasePermission):
         user = request.user
         if user is None or not getattr(user, "is_authenticated", False):
             return False
+        if request.method == "OPTIONS":
+            return True
         required = _resolve_required_perms(view, request.method)
         if not required:
             raise BusinessError(FORBIDDEN_CODE, "接口未声明权限点", http_status=403)

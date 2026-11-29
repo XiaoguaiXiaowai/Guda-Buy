@@ -3,7 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.cache import caches
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
@@ -35,6 +35,8 @@ def _user(username: str, group: str | None = None) -> User:
     )
     if group:
         role, _ = Group.objects.get_or_create(name=group)
+        if group == "operator":
+            role.permissions.add(*Permission.objects.filter(content_type__app_label="cms"))
         user.groups.add(role)
     return user
 

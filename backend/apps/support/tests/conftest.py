@@ -2,7 +2,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -58,6 +58,7 @@ def make_support_user(username: str, nickname: str) -> User:
         nickname=nickname,
     )
     group, _ = Group.objects.get_or_create(name="support")
+    group.permissions.add(*Permission.objects.filter(content_type__app_label="support"))
     user.groups.add(group)
     return user
 

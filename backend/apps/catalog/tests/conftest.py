@@ -36,9 +36,7 @@ def customer(db):
 @pytest.fixture
 def operator(db):
     group, _ = Group.objects.get_or_create(name="operator")
-    group.permissions.add(
-        Permission.objects.get(content_type__app_label="catalog", codename="change_stock")
-    )
+    group.permissions.add(*Permission.objects.filter(content_type__app_label="catalog"))
     user = User.objects.create_user(
         username="catalog_operator",
         email="catalog_operator@example.com",

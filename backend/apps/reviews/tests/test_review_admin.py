@@ -90,7 +90,7 @@ def test_permissions(auth_client, client, review):
 
 
 def test_operator_can_manage_reviews_but_not_submit_user_review(completed_order, review):
-    from django.contrib.auth.models import Group
+    from django.contrib.auth.models import Group, Permission
     from rest_framework.test import APIClient
 
     from apps.accounts.models import User
@@ -101,6 +101,7 @@ def test_operator_can_manage_reviews_but_not_submit_user_review(completed_order,
         password="Passw0rd123",
     )
     group, _ = Group.objects.get_or_create(name="operator")
+    group.permissions.add(*Permission.objects.filter(content_type__app_label="reviews"))
     operator.groups.add(group)
     client = APIClient()
     client.force_authenticate(user=operator)

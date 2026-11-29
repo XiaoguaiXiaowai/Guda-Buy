@@ -48,7 +48,7 @@ def test_admin_payments_forbidden_for_customer(auth_client):
     response = auth_client.get(ADMIN_PAYMENTS_URL)
 
     assert response.status_code == 403
-    assert response.data["code"] == "COMMON_PERMISSION_DENIED"
+    assert response.data["code"] == "CONSOLE_FORBIDDEN"
 
 
 def test_admin_payments_forbidden_for_support(support_client):

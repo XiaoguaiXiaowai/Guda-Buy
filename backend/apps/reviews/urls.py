@@ -1,8 +1,9 @@
-"""评价路由，统一挂载在 /api/v1/。"""
+"""评价路由，统一挂载在 /api/v1/；管理端路由见 `urls_admin.py`。"""
 
 from django.urls import path
 
 from apps.reviews import api
+from apps.reviews.urls_admin import urlpatterns as admin_urlpatterns
 
 app_name = "reviews"
 
@@ -18,15 +19,6 @@ urlpatterns = [
         api.ReviewImageUploadView.as_view(),
         name="review-images",
     ),
-    path("admin/reviews/", api.AdminReviewListView.as_view(), name="admin-list"),
-    path(
-        "admin/reviews/<str:public_id>/approve/",
-        api.AdminReviewApproveView.as_view(),
-        name="admin-approve",
-    ),
-    path(
-        "admin/reviews/<str:public_id>/reject/",
-        api.AdminReviewRejectView.as_view(),
-        name="admin-reject",
-    ),
 ]
+
+urlpatterns += admin_urlpatterns

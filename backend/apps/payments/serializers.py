@@ -61,9 +61,3 @@ class PaymentCallbackResponseSerializer(serializers.Serializer):
     order_status = serializers.CharField()
     order_status_text = serializers.CharField()
     paid_at = serializers.DateTimeField(allow_null=True)
-
-
-class AdminPaymentSerializer(PaymentDetailSerializer):
-    order_status = serializers.CharField()
-    order_status_text = serializers.CharField()
-    username = serializers.CharField()

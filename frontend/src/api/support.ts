@@ -1,8 +1,6 @@
 import http from '@/api/http'
 import type { Paginated } from '@/types/catalog'
 import type {
-  AdminConversationQuery,
-  AdminSupportConversation,
   ConversationCreatePayload,
   SupportConversation,
   SupportMessage,
@@ -41,32 +39,6 @@ export async function sendConversationMessage(
   const { data } = await http.post<SupportMessage>(
     `/support/conversations/${publicId}/messages/`,
     { content },
-  )
-  return data
-}
-
-export async function fetchAdminConversations(
-  query: AdminConversationQuery = {},
-): Promise<Paginated<AdminSupportConversation>> {
-  const { data } = await http.get<Paginated<AdminSupportConversation>>(
-    '/admin/support/conversations/',
-    { params: query },
-  )
-  return data
-}
-
-export async function assignConversation(
-  publicId: string,
-): Promise<AdminSupportConversation> {
-  const { data } = await http.post<AdminSupportConversation>(
-    `/admin/support/conversations/${publicId}/assign/`,
-  )
-  return data
-}
-
-export async function closeConversation(publicId: string): Promise<AdminSupportConversation> {
-  const { data } = await http.post<AdminSupportConversation>(
-    `/admin/support/conversations/${publicId}/close/`,
   )
   return data
 }

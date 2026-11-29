@@ -22,7 +22,10 @@ import {
   updateCmsPage,
   updateCmsSection,
   uploadCmsBannerImage,
-} from '@/api/cms'
+} from '@/api/admin/cms'
+import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminPagination from '@/components/admin/AdminPagination.vue'
 import RichTextEditor from '@/components/RichTextEditor.vue'
 import type {
   AdminCmsAnnouncement,
@@ -549,15 +552,11 @@ onMounted(async () => {
 
 <template>
   <section class="admin-page">
-    <header class="admin-page__header">
-      <div>
-        <p class="admin-page__eyebrow">内容后台</p>
-        <h1>内容运营</h1>
-        <p class="admin-page__desc">
-          维护栏目与页面、首页轮播与公告；页面发布/下线后前台缓存立即失效。
-        </p>
-      </div>
-    </header>
+    <AdminPageHeader
+      eyebrow="内容后台"
+      title="内容运营"
+      description="维护栏目与页面、首页轮播与公告；页面发布/下线后前台缓存立即失效。"
+    />
 
     <el-tabs v-model="activeTab" class="cms-tabs">
       <!-- 页面 -->
@@ -605,7 +604,7 @@ onMounted(async () => {
           </el-button>
         </div>
 
-        <el-table v-loading="pagesLoading" :data="pages" border stripe>
+        <AdminDataTable :data="pages" :loading="pagesLoading">
           <el-table-column prop="title" label="标题" min-width="180" />
           <el-table-column prop="slug" label="slug" min-width="150" />
           <el-table-column label="栏目" min-width="120">
@@ -637,16 +636,21 @@ onMounted(async () => {
               <el-button link type="danger" @click="removePage(row)">删除</el-button>
             </template>
           </el-table-column>
-        </el-table>
+        </AdminDataTable>
 
-        <el-pagination
-          v-if="pageTotal > pageFilters.pageSize"
-          class="cms-pagination"
-          layout="prev, pager, next"
+        <AdminPagination
           :total="pageTotal"
+          :page="pageFilters.page"
           :page-size="pageFilters.pageSize"
-          :current-page="pageFilters.page"
-          @current-change="handlePageChange"
+          :page-sizes="[10, 20, 50]"
+          @update:page="handlePageChange"
+          @update:page-size="
+            (size: number) => {
+              pageFilters.pageSize = size
+              pageFilters.page = 1
+              loadPages()
+            }
+          "
         />
       </el-tab-pane>
 
@@ -657,7 +661,7 @@ onMounted(async () => {
             新建栏目
           </el-button>
         </div>
-        <el-table v-loading="sectionsLoading" :data="sections" border stripe>
+        <AdminDataTable :data="sections" :loading="sectionsLoading">
           <el-table-column prop="name" label="名称" min-width="160" />
           <el-table-column prop="slug" label="slug" min-width="150" />
           <el-table-column prop="sort_weight" label="排序" width="90" />
@@ -679,7 +683,7 @@ onMounted(async () => {
               <el-button link type="danger" @click="removeSection(row)">删除</el-button>
             </template>
           </el-table-column>
-        </el-table>
+        </AdminDataTable>
       </el-tab-pane>
 
       <!-- 轮播 -->
@@ -689,7 +693,7 @@ onMounted(async () => {
             新建轮播
           </el-button>
         </div>
-        <el-table v-loading="bannersLoading" :data="banners" border stripe>
+        <AdminDataTable :data="banners" :loading="bannersLoading">
           <el-table-column label="图片" width="130">
             <template #default="{ row }">
               <img
@@ -730,7 +734,7 @@ onMounted(async () => {
               <el-button link type="danger" @click="removeBanner(row)">删除</el-button>
             </template>
           </el-table-column>
-        </el-table>
+        </AdminDataTable>
       </el-tab-pane>
 
       <!-- 公告 -->
@@ -740,7 +744,7 @@ onMounted(async () => {
             新建公告
           </el-button>
         </div>
-        <el-table v-loading="announcementsLoading" :data="announcements" border stripe>
+        <AdminDataTable :data="announcements" :loading="announcementsLoading">
           <el-table-column prop="title" label="标题" min-width="200" />
           <el-table-column label="级别" width="100">
             <template #default="{ row }">
@@ -769,7 +773,7 @@ onMounted(async () => {
               <el-button link type="danger" @click="removeAnnouncement(row)">删除</el-button>
             </template>
           </el-table-column>
-        </el-table>
+        </AdminDataTable>
       </el-tab-pane>
     </el-tabs>
 

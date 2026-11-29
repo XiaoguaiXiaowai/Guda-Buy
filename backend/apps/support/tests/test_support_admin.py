@@ -8,6 +8,54 @@ CONVERSATION_URL = "/api/v1/support/conversations/"
 QUEUE_URL = "/api/v1/admin/support/conversations/"
 ASSIGN_URL = "/api/v1/admin/support/conversations/{public_id}/assign/"
 CLOSE_URL = "/api/v1/admin/support/conversations/{public_id}/close/"
+MESSAGES_URL = "/api/v1/admin/support/conversations/{public_id}/messages/"
+
+
+def test_admin_message_history_and_reply(admin_client, support_client, auth_client):
+    created = auth_client.post(CONVERSATION_URL, {}, format="json")
+    public_id = created.json()["public_id"]
+    support_client.post(ASSIGN_URL.format(public_id=public_id))
+
+    history = support_client.get(MESSAGES_URL.format(public_id=public_id))
+    assert history.status_code == 200
+    body = history.json()
+    assert body["conversation"]["user"]["username"] == "support_customer"
+    assert body["messages"] == []
+
+    reply = support_client.post(
+        MESSAGES_URL.format(public_id=public_id),
+        {"content": "您好，请问有什么可以帮您？"},
+        format="json",
+    )
+    assert reply.status_code == 201
+    assert reply.json()["sender_role"] == SupportMessage.SenderRole.AGENT
+
+    again = support_client.get(MESSAGES_URL.format(public_id=public_id))
+    assert len(again.json()["messages"]) == 1
+
+
+def test_admin_message_history_requires_support_permission(auth_client):
+    from django.contrib.auth.models import Group
+    from rest_framework.test import APIClient
+
+    from apps.accounts.models import User
+
+    created = auth_client.post(CONVERSATION_URL, {}, format="json")
+    public_id = created.json()["public_id"]
+    url = MESSAGES_URL.format(public_id=public_id)
+
+    operator = User.objects.create_user(
+        username="support_operator_like",
+        email="support_operator_like@example.com",
+        password="Passw0rd123",
+    )
+    operator.groups.add(Group.objects.create(name="operator"))
+    operator_client = APIClient()
+    operator_client.force_authenticate(user=operator)
+
+    assert operator_client.get(url).status_code == 403
+    assert operator_client.post(url, {"content": "越权回复"}, format="json").status_code == 403
+    assert auth_client.get(url).status_code == 403
 
 
 def test_queue_ordered_by_last_message_time(admin_client, auth_client, other_client):
@@ -122,7 +170,7 @@ def test_customer_cannot_access_admin_queue(auth_client):
     response = auth_client.get(QUEUE_URL)
 
     assert response.status_code == 403
-    assert response.json()["code"] == "COMMON_PERMISSION_DENIED"
+    assert response.json()["code"] == "CONSOLE_FORBIDDEN"
 
 
 def test_admin_queue_supports_keyword_filter(admin_client, auth_client, order):

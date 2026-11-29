@@ -3,8 +3,12 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 
-import { fetchAdminCategories, fetchAdminProducts } from '@/api/catalog'
-import { createCoupon, fetchAdminCoupons, updateCoupon } from '@/api/coupon'
+import { fetchAdminCategories, fetchAdminProducts } from '@/api/admin/catalog'
+import { createCoupon, fetchAdminCoupons, updateCoupon } from '@/api/admin/coupons'
+import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminPagination from '@/components/admin/AdminPagination.vue'
+import PermissionButton from '@/components/admin/PermissionButton.vue'
 import type { AdminCategory } from '@/types/catalog'
 import type {
   AdminCoupon,
@@ -222,15 +226,13 @@ onMounted(async () => {
 
 <template>
   <section class="admin-page">
-    <header class="admin-page__header">
-      <div>
-        <p class="admin-page__eyebrow">营销后台</p>
-        <h1>优惠券管理</h1>
-      </div>
-      <div class="admin-page__actions">
-        <el-button type="primary" @click="openCreate">新建优惠券</el-button>
-      </div>
-    </header>
+    <AdminPageHeader eyebrow="营销后台" title="优惠券管理">
+      <template #actions>
+        <PermissionButton perm="coupons.add_coupon" type="primary" @click="openCreate">
+          新建优惠券
+        </PermissionButton>
+      </template>
+    </AdminPageHeader>
 
     <div class="admin-page__filters">
       <el-select v-model="filters.status" placeholder="全部状态" clearable @change="applyFilters">
@@ -258,7 +260,7 @@ onMounted(async () => {
       <el-button type="primary" @click="applyFilters">查询</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="coupons" border stripe>
+    <AdminDataTable :data="coupons" :loading="loading">
       <el-table-column prop="name" label="券名称" min-width="160" />
       <el-table-column label="优惠" min-width="150">
         <template #default="{ row }">
@@ -289,7 +291,8 @@ onMounted(async () => {
       </el-table-column>
       <el-table-column label="操作" width="100" fixed="right">
         <template #default="{ row }">
-          <el-button
+          <PermissionButton
+            perm="coupons.change_coupon"
             link
             type="primary"
             :disabled="row.claimed_quantity > 0"
@@ -297,19 +300,16 @@ onMounted(async () => {
             @click="openEdit(row)"
           >
             编辑
-          </el-button>
+          </PermissionButton>
         </template>
       </el-table-column>
-    </el-table>
+    </AdminDataTable>
 
-    <el-pagination
-      v-if="total > 0"
-      class="admin-page__pagination"
-      layout="total, prev, pager, next"
+    <AdminPagination
       :total="total"
+      :page="filters.page"
       :page-size="filters.pageSize"
-      :current-page="filters.page"
-      @current-change="
+      @update:page="
         (page: number) => {
           filters.page = page
           load()

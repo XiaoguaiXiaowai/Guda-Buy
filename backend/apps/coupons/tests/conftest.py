@@ -60,7 +60,7 @@ def other_client(other_user):
 
 @pytest.fixture
 def operator_user(db):
-    from django.contrib.auth.models import Group
+    from django.contrib.auth.models import Group, Permission
 
     user = User.objects.create_user(
         username="coupon_operator",
@@ -68,7 +68,9 @@ def operator_user(db):
         password="Passw0rd123",
         is_staff=True,
     )
-    user.groups.add(Group.objects.create(name="operator"))
+    group = Group.objects.create(name="operator")
+    group.permissions.add(*Permission.objects.filter(content_type__app_label="coupons"))
+    user.groups.add(group)
     return user
 
 

@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import {
   assignConversation,
   closeConversation,
+  fetchAdminConversationMessages,
   fetchAdminConversations,
-  fetchConversationMessages,
-  sendConversationMessage,
-} from '@/api/support'
+  replyAdminConversation,
+} from '@/api/admin/support'
+import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminPagination from '@/components/admin/AdminPagination.vue'
+import PermissionButton from '@/components/admin/PermissionButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { AdminSupportConversation, SupportMessage, SupportStatus } from '@/types/support'
 import { formatCurrency, formatDateTime } from '@/utils/format'
@@ -23,6 +28,11 @@ const QUICK_REPLIES = [
 ]
 
 type QueueStatus = SupportStatus | 'OPEN' | 'ALL'
+const QUEUE_STATUSES: QueueStatus[] = ['WAITING', 'ACTIVE', 'CLOSED', 'OPEN', 'ALL']
+
+const route = useRoute()
+const queryStatus = String(route.query.status ?? '').toUpperCase() as QueueStatus
+const initialStatus: QueueStatus = QUEUE_STATUSES.includes(queryStatus) ? queryStatus : 'OPEN'
 
 const auth = useAuthStore()
 
@@ -32,7 +42,7 @@ const loading = ref(false)
 const actingId = ref('')
 
 const filters = reactive({
-  status: 'OPEN' as QueueStatus,
+  status: initialStatus,
   keyword: '',
   page: 1,
   pageSize: 10,
@@ -102,7 +112,7 @@ async function loadMessages(reset = false): Promise<void> {
   loadingMessages.value = true
   try {
     const anchor = reset ? undefined : nextAfter.value || undefined
-    const data = await fetchConversationMessages(selected.value.public_id, anchor)
+    const data = await fetchAdminConversationMessages(selected.value.public_id, anchor)
     if (reset) {
       messages.value = data.messages
       nextAfter.value = data.next_after
@@ -190,7 +200,7 @@ async function send(): Promise<void> {
   }
   sending.value = true
   try {
-    const message = await sendConversationMessage(selected.value.public_id, text)
+    const message = await replyAdminConversation(selected.value.public_id, text)
     messages.value = [...messages.value, message]
     nextAfter.value = message.public_id
     draft.value = ''
@@ -243,13 +253,11 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="admin-page">
-    <header class="admin-page__header">
-      <div>
-        <p class="admin-page__eyebrow">客服后台</p>
-        <h1>客服工作台</h1>
-      </div>
-      <el-button :loading="loading" @click="loadQueue()">刷新队列</el-button>
-    </header>
+    <AdminPageHeader eyebrow="客服后台" title="客服工作台">
+      <template #actions>
+        <el-button :loading="loading" @click="loadQueue()">刷新队列</el-button>
+      </template>
+    </AdminPageHeader>
 
     <div class="admin-page__filters">
       <el-select v-model="filters.status" @change="applyFilters">
@@ -269,7 +277,7 @@ onBeforeUnmount(() => {
       <el-button type="primary" @click="applyFilters">查询</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="conversations" border stripe>
+    <AdminDataTable :data="conversations" :loading="loading">
       <el-table-column label="用户" min-width="180">
         <template #default="{ row }">
           <div class="admin-page__cell">
@@ -306,36 +314,35 @@ onBeforeUnmount(() => {
       <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button size="small" @click="openDetail(row)">进入</el-button>
-          <el-button
+          <PermissionButton
             v-if="row.status === 'WAITING'"
+            perm="support.assign_conversation"
             size="small"
             type="primary"
             :loading="actingId === row.public_id"
             @click="assign(row)"
           >
             接管
-          </el-button>
-          <el-button
+          </PermissionButton>
+          <PermissionButton
             v-if="row.status !== 'CLOSED'"
+            perm="support.assign_conversation"
             size="small"
             type="danger"
             :loading="actingId === row.public_id"
             @click="close(row)"
           >
             关闭
-          </el-button>
+          </PermissionButton>
         </template>
       </el-table-column>
-    </el-table>
+    </AdminDataTable>
 
-    <el-pagination
-      v-if="total > filters.pageSize"
-      class="admin-page__pagination"
-      layout="total, prev, pager, next"
+    <AdminPagination
       :total="total"
+      :page="filters.page"
       :page-size="filters.pageSize"
-      :current-page="filters.page"
-      @current-change="changePage"
+      @update:page="changePage"
     />
 
     <el-drawer v-model="drawerOpen" size="560px" title="会话详情" @closed="closeDetail">
@@ -424,31 +431,34 @@ onBeforeUnmount(() => {
           placeholder="输入回复内容，纯文本，最多 1000 字"
         />
         <div class="support-composer__actions">
-          <el-button
+          <PermissionButton
             v-if="selected.status === 'WAITING'"
+            perm="support.assign_conversation"
             type="primary"
             :loading="actingId === selected.public_id"
             @click="assign(selected)"
           >
             接管会话
-          </el-button>
-          <el-button
+          </PermissionButton>
+          <PermissionButton
             v-if="selected.status !== 'CLOSED'"
+            perm="support.assign_conversation"
             type="danger"
             plain
             :loading="actingId === selected.public_id"
             @click="close(selected)"
           >
             关闭会话
-          </el-button>
-          <el-button
+          </PermissionButton>
+          <PermissionButton
+            perm="support.reply_conversation"
             type="primary"
             :loading="sending"
             :disabled="!canReply || !draft.trim()"
             @click="send"
           >
             发送回复
-          </el-button>
+          </PermissionButton>
         </div>
       </template>
     </el-drawer>

@@ -51,7 +51,7 @@ def test_admin_create_coupon(operator_client, category):
 def test_admin_create_requires_coupon_permission(auth_client):
     response = auth_client.post("/api/v1/admin/coupons/", _payload(), format="json")
     assert response.status_code == 403
-    assert response.json()["code"] == "COMMON_PERMISSION_DENIED"
+    assert response.json()["code"] == "CONSOLE_FORBIDDEN"
 
 
 @pytest.mark.parametrize(

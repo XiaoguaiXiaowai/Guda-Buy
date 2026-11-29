@@ -56,6 +56,7 @@ def operator():
             "coupons.view_coupon",
             "reviews.view_review",
             "orders.view_all_order",
+            "payments.view_payment",
         ),
     )
 

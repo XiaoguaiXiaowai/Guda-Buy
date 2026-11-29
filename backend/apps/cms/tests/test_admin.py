@@ -36,7 +36,7 @@ def test_support_cannot_publish_page(support, client, draft_page):
     client.force_authenticate(user=support)
     response = client.post(f"{PAGES_URL}{draft_page.public_id}/publish/", {"action": "PUBLISH"})
     assert response.status_code == 403
-    assert response.json()["code"] == "COMMON_PERMISSION_DENIED"
+    assert response.json()["code"] == "CONSOLE_FORBIDDEN"
 
 
 def test_operator_manages_section_and_page(operator_client):

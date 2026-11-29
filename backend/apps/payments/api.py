@@ -1,31 +1,18 @@
-"""支付 HTTP 适配层：模拟收银台、回调与后台流水。"""
+"""支付 HTTP 适配层：商城端模拟收银台与回调；管理端见 `api_admin.py`。"""
 
-from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import generics
+from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.payments import selectors, services
-from apps.payments.models import Payment
-from apps.payments.permissions import CanViewPayments
 from apps.payments.serializers import (
-    AdminPaymentSerializer,
     MockPayRequestSerializer,
     PaymentCallbackRequestSerializer,
     PaymentCallbackResponseSerializer,
     PaymentCashierSerializer,
     PaymentDetailSerializer,
 )
-
-PAYMENT_LIST_PARAMS = [
-    OpenApiParameter("order_no", str, description="订单号模糊搜索"),
-    OpenApiParameter("payment_no", str, description="支付单号模糊搜索"),
-    OpenApiParameter("status", str, description="支付状态：PENDING/SUCCESS/FAILED/CLOSED"),
-    OpenApiParameter("channel", str, description="支付渠道"),
-    OpenApiParameter("page", int, description="页码，从 1 开始"),
-    OpenApiParameter("page_size", int, description="每页条数，最大 100"),
-]
 
 
 class PaymentMockPayView(APIView):
@@ -92,21 +79,3 @@ class PaymentDetailView(APIView):
     def get(self, request, payment_no: str):
         payment = services.get_user_payment(request.user, payment_no)
         return Response(selectors.payment_payload(payment))
-
-
-class AdminPaymentListView(generics.GenericAPIView):
-    permission_classes = [CanViewPayments]
-    serializer_class = AdminPaymentSerializer
-    queryset = Payment.objects.none()
-
-    @extend_schema(
-        summary="后台支付流水",
-        description="运营/管理员查询支付流水，支持订单号、支付单号、状态与渠道筛选。",
-        parameters=PAYMENT_LIST_PARAMS,
-        responses={200: AdminPaymentSerializer(many=True)},
-    )
-    def get(self, request):
-        queryset = selectors.admin_payment_queryset(request.query_params)
-        page = self.paginate_queryset(queryset)
-        data = [selectors.admin_payment_brief(payment) for payment in page]
-        return self.get_paginated_response(data)

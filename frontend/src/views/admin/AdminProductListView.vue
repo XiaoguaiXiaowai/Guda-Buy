@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import {
   deleteProduct,
@@ -9,7 +9,11 @@ import {
   fetchAdminProducts,
   publishProduct,
   unpublishProduct,
-} from '@/api/catalog'
+} from '@/api/admin/catalog'
+import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminPagination from '@/components/admin/AdminPagination.vue'
+import PermissionButton from '@/components/admin/PermissionButton.vue'
 import type { AdminCategory, AdminProduct, ProductStatus } from '@/types/catalog'
 import {
   formatPriceRange,
@@ -21,6 +25,7 @@ import {
 import { formatDateTime } from '@/utils/format'
 
 const router = useRouter()
+const route = useRoute()
 
 const products = ref<AdminProduct[]>([])
 const categories = ref<AdminCategory[]>([])
@@ -31,6 +36,7 @@ const filters = reactive({
   status: '',
   category: '',
   search: '',
+  stock: route.query.stock === 'low' ? 'low' : '',
   page: 1,
   pageSize: 10,
 })
@@ -43,6 +49,7 @@ async function load() {
         status: filters.status,
         category: filters.category,
         search: filters.search.trim(),
+        stock: filters.stock,
         page: filters.page,
         page_size: filters.pageSize,
       }),
@@ -52,6 +59,12 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function clearStockFilter() {
+  filters.stock = ''
+  filters.page = 1
+  void load()
 }
 
 function applyFilters() {
@@ -108,20 +121,23 @@ onMounted(async () => {
 
 <template>
   <section class="admin-page">
-    <header class="admin-page__header">
-      <div>
-        <p class="admin-page__eyebrow">商品后台</p>
-        <h1>商品管理</h1>
-      </div>
-      <div class="admin-page__actions">
+    <AdminPageHeader eyebrow="商品后台" title="商品管理">
+      <template #actions>
         <el-button @click="router.push({ name: 'admin-categories' })">分类管理</el-button>
-        <el-button type="primary" @click="router.push({ name: 'admin-product-create' })">
+        <PermissionButton
+          perm="catalog.add_product"
+          type="primary"
+          @click="router.push({ name: 'admin-product-create' })"
+        >
           新建商品
-        </el-button>
-      </div>
-    </header>
+        </PermissionButton>
+      </template>
+    </AdminPageHeader>
 
     <div class="admin-page__filters">
+      <el-tag v-if="filters.stock === 'low'" closable type="warning" @close="clearStockFilter">
+        仅看低库存
+      </el-tag>
       <el-select v-model="filters.status" placeholder="全部状态" clearable @change="applyFilters">
         <el-option label="草稿" value="DRAFT" />
         <el-option label="在售" value="ON_SALE" />
@@ -151,7 +167,7 @@ onMounted(async () => {
       <el-button type="primary" @click="applyFilters">查询</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="products" border stripe>
+    <AdminDataTable :data="products" :loading="loading">
       <el-table-column label="主图" width="90">
         <template #default="{ row }">
           <div class="admin-page__thumb">
@@ -183,23 +199,24 @@ onMounted(async () => {
       </el-table-column>
       <el-table-column label="操作" width="210" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="editProduct(row.public_id)">编辑</el-button>
-          <el-button link type="primary" @click="toggleSale(row)">
+          <PermissionButton perm="catalog.change_product" link type="primary" @click="editProduct(row.public_id)">
+            编辑
+          </PermissionButton>
+          <PermissionButton perm="catalog.change_product" link type="primary" @click="toggleSale(row)">
             {{ row.status === 'ON_SALE' ? '下架' : '上架' }}
-          </el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          </PermissionButton>
+          <PermissionButton perm="catalog.delete_product" link type="danger" @click="remove(row)">
+            删除
+          </PermissionButton>
         </template>
       </el-table-column>
-    </el-table>
+    </AdminDataTable>
 
-    <el-pagination
-      v-if="total > 0"
-      class="admin-page__pagination"
-      layout="total, prev, pager, next"
+    <AdminPagination
       :total="total"
+      :page="filters.page"
       :page-size="filters.pageSize"
-      :current-page="filters.page"
-      @current-change="
+      @update:page="
         (page: number) => {
           filters.page = page
           load()

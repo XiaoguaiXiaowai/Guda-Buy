@@ -35,14 +35,6 @@ class SupportOrderSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
-class SupportUserSerializer(serializers.Serializer):
-    public_id = serializers.CharField()
-    nickname = serializers.CharField()
-    username = serializers.CharField()
-    created_at = serializers.DateTimeField()
-    last_login_at = serializers.DateTimeField(allow_null=True)
-
-
 class SupportConversationSerializer(serializers.Serializer):
     public_id = serializers.CharField()
     status = serializers.CharField()
@@ -52,11 +44,6 @@ class SupportConversationSerializer(serializers.Serializer):
     last_message_at = serializers.DateTimeField()
     closed_at = serializers.DateTimeField(allow_null=True)
     created_at = serializers.DateTimeField()
-
-
-class AdminSupportConversationSerializer(SupportConversationSerializer):
-    user = SupportUserSerializer()
-    agent_public_id = serializers.CharField(allow_blank=True)
 
 
 class SupportMessageSerializer(serializers.Serializer):

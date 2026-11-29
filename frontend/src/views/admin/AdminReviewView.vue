@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
-import { approveReview, fetchAdminReviews, rejectReview } from '@/api/review'
+import { approveReview, fetchAdminReviews, rejectReview } from '@/api/admin/reviews'
+import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import AdminPagination from '@/components/admin/AdminPagination.vue'
+import PermissionButton from '@/components/admin/PermissionButton.vue'
 import type { AdminReview, ReviewStatus } from '@/types/review'
 import { resolveImageUrl, toQueryParams } from '@/utils/catalog'
 import { formatDateTime } from '@/utils/format'
 import { reviewStatusLabel, reviewStatusTone } from '@/utils/review'
+
+const route = useRoute()
+const queryStatus = String(route.query.status ?? '').toUpperCase()
+const initialStatus: ReviewStatus | '' = ['PENDING', 'APPROVED', 'REJECTED'].includes(queryStatus)
+  ? (queryStatus as ReviewStatus)
+  : ''
 
 const reviews = ref<AdminReview[]>([])
 const total = ref(0)
@@ -14,7 +25,7 @@ const loading = ref(false)
 const actingId = ref('')
 
 const filters = reactive({
-  status: '' as ReviewStatus | '',
+  status: initialStatus,
   rating: '' as number | '',
   keyword: '',
   page: 1,
@@ -111,12 +122,7 @@ onMounted(() => {
 
 <template>
   <section class="admin-page">
-    <header class="admin-page__header">
-      <div>
-        <p class="admin-page__eyebrow">评价后台</p>
-        <h1>评价审核</h1>
-      </div>
-    </header>
+    <AdminPageHeader eyebrow="评价后台" title="评价审核" />
 
     <div class="admin-page__filters">
       <el-select v-model="filters.status" placeholder="全部状态" clearable @change="applyFilters">
@@ -137,7 +143,7 @@ onMounted(() => {
       <el-button type="primary" @click="applyFilters">查询</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="reviews" border stripe>
+    <AdminDataTable :data="reviews" :loading="loading">
       <el-table-column label="订单 / 商品" min-width="220">
         <template #default="{ row }">
           <div class="admin-page__cell">
@@ -191,22 +197,24 @@ onMounted(() => {
       <el-table-column label="操作" width="160" fixed="right">
         <template #default="{ row }">
           <template v-if="row.status === 'PENDING'">
-            <el-button
+            <PermissionButton
+              perm="reviews.approve_review"
               size="small"
               type="success"
               :loading="actingId === row.public_id"
               @click="approve(row)"
             >
               通过
-            </el-button>
-            <el-button
+            </PermissionButton>
+            <PermissionButton
+              perm="reviews.approve_review"
               size="small"
               type="danger"
               :loading="actingId === row.public_id"
               @click="reject(row)"
             >
               驳回
-            </el-button>
+            </PermissionButton>
           </template>
           <span v-else-if="row.status === 'REJECTED'" class="admin-page__muted">
             {{ row.reject_reason || '已驳回' }}
@@ -214,16 +222,13 @@ onMounted(() => {
           <span v-else class="admin-page__muted">已处理</span>
         </template>
       </el-table-column>
-    </el-table>
+    </AdminDataTable>
 
-    <el-pagination
-      v-if="total > filters.pageSize"
-      class="admin-page__pagination"
-      layout="total, prev, pager, next"
+    <AdminPagination
       :total="total"
+      :page="filters.page"
       :page-size="filters.pageSize"
-      :current-page="filters.page"
-      @current-change="changePage"
+      @update:page="changePage"
     />
   </section>
 </template>

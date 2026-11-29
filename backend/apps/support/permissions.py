@@ -1,21 +1,10 @@
-"""客服权限：admin/support 组、超管或具备客服权限点的用户。"""
-
-from rest_framework.permissions import BasePermission
+"""客服权限辅助：仅保留服务层所需的客服身份判定，DRF 权限统一由 console 提供。"""
 
 
 def is_support_staff(user) -> bool:
-    """客服坐席判定：组、超管或权限点任一满足即可。"""
-    if user is None or not user.is_authenticated:
+    """客服坐席判定：持有客服会话查看权限（超管天然满足）。"""
+    if user is None or not getattr(user, "is_authenticated", False):
         return False
-    if user.is_superuser or user.groups.filter(name__in={"admin", "support"}).exists():
-        return True
-    return user.has_perm("support.reply_conversation") or user.has_perm(
-        "support.assign_conversation"
-    )
-
-
-class CanManageSupportConversations(BasePermission):
-    message = "无权限操作客服会话"
-
-    def has_permission(self, request, view) -> bool:  # noqa: ARG002
-        return is_support_staff(request.user)
+    if not user.is_active:
+        return False
+    return user.has_perm("support.view_conversation")

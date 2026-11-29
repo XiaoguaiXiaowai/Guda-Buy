@@ -19,3 +19,26 @@ export interface AdminSnapshot {
   permissions: string[]
   menus: AdminMenu[]
 }
+
+export interface DashboardMetrics {
+  today_orders: number
+  today_gmv: string
+  pending_shipment: number
+  pending_reviews: number
+  open_conversations: number
+  low_stock: number
+  new_users: number
+}
+
+export interface DashboardTodo {
+  key: string
+  title: string
+  count: number
+  path: string
+}
+
+export interface DashboardSummary {
+  generated_at: string
+  metrics: DashboardMetrics
+  todos: DashboardTodo[]
+}

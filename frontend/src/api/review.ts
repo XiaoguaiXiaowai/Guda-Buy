@@ -1,8 +1,6 @@
 import http from '@/api/http'
 import type { Paginated } from '@/types/catalog'
 import type {
-  AdminReview,
-  AdminReviewQuery,
   PublicReview,
   ReviewEligibility,
   ReviewImage,
@@ -36,24 +34,5 @@ export async function uploadReviewImage(reviewId: string, file: File): Promise<R
   const form = new FormData()
   form.append('file', file)
   const { data } = await http.post<ReviewImage>(`/reviews/${reviewId}/images/`, form)
-  return data
-}
-
-export async function fetchAdminReviews(query: AdminReviewQuery = {}): Promise<
-  Paginated<AdminReview>
-> {
-  const { data } = await http.get<Paginated<AdminReview>>('/admin/reviews/', { params: query })
-  return data
-}
-
-export async function approveReview(publicId: string): Promise<AdminReview> {
-  const { data } = await http.post<AdminReview>(`/admin/reviews/${publicId}/approve/`)
-  return data
-}
-
-export async function rejectReview(publicId: string, rejectReason: string): Promise<AdminReview> {
-  const { data } = await http.post<AdminReview>(`/admin/reviews/${publicId}/reject/`, {
-    reject_reason: rejectReason,
-  })
   return data
 }

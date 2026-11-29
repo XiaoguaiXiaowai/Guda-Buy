@@ -3,7 +3,10 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 
-import { createCategory, deleteCategory, fetchAdminCategories, updateCategory } from '@/api/catalog'
+import { createCategory, deleteCategory, fetchAdminCategories, updateCategory } from '@/api/admin/catalog'
+import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import PermissionButton from '@/components/admin/PermissionButton.vue'
 import type { AdminCategory } from '@/types/catalog'
 
 const categories = ref<AdminCategory[]>([])
@@ -111,15 +114,15 @@ onMounted(load)
 
 <template>
   <section class="admin-page">
-    <header class="admin-page__header">
-      <div>
-        <p class="admin-page__eyebrow">商品后台</p>
-        <h1>分类管理</h1>
-      </div>
-      <el-button type="primary" @click="openCreate">新建分类</el-button>
-    </header>
+    <AdminPageHeader eyebrow="商品后台" title="分类管理">
+      <template #actions>
+        <PermissionButton perm="catalog.add_category" type="primary" @click="openCreate">
+          新建分类
+        </PermissionButton>
+      </template>
+    </AdminPageHeader>
 
-    <el-table v-loading="loading" :data="categories" border stripe>
+    <AdminDataTable :data="categories" :loading="loading">
       <el-table-column prop="name" label="分类名称" min-width="180" />
       <el-table-column label="层级" width="100">
         <template #default="{ row }">
@@ -137,11 +140,15 @@ onMounted(load)
       <el-table-column prop="sort_weight" label="排序" width="90" />
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <PermissionButton perm="catalog.change_category" link type="primary" @click="openEdit(row)">
+            编辑
+          </PermissionButton>
+          <PermissionButton perm="catalog.delete_category" link type="danger" @click="remove(row)">
+            删除
+          </PermissionButton>
         </template>
       </el-table-column>
-    </el-table>
+    </AdminDataTable>
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="460px">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">

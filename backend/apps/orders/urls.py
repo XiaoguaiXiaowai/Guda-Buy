@@ -1,9 +1,10 @@
-"""订单路由，统一挂载在 /api/v1/。"""
+"""订单路由，统一挂载在 /api/v1/；管理端路由见 `urls_admin.py`。"""
 
 from django.urls import path
 
 from apps.coupons import api as coupon_api
 from apps.orders import api
+from apps.orders.urls_admin import urlpatterns as admin_urlpatterns
 
 app_name = "orders"
 
@@ -19,10 +20,6 @@ urlpatterns = [
     ),
     path("orders/<str:order_no>/cancel/", api.OrderCancelView.as_view(), name="cancel"),
     path("orders/<str:order_no>/confirm/", api.OrderConfirmView.as_view(), name="confirm"),
-    path("admin/orders/", api.AdminOrderListView.as_view(), name="admin-list"),
-    path(
-        "admin/orders/<str:order_no>/ship/",
-        api.AdminOrderShipView.as_view(),
-        name="admin-ship",
-    ),
 ]
+
+urlpatterns += admin_urlpatterns

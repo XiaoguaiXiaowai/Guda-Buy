@@ -6,6 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from PIL import Image
 
+from apps.accounts.models import User
 from apps.catalog import services
 from apps.catalog.models import Category, Product, Sku, StockLog
 from apps.catalog.tests.conftest import make_product, make_sku, png_upload
@@ -45,7 +46,7 @@ def test_customer_cannot_create_product(client, customer, child_category):
         format="json",
     )
     assert response.status_code == 403
-    assert response.json()["code"] == "COMMON_PERMISSION_DENIED"
+    assert response.json()["code"] == "CONSOLE_FORBIDDEN"
 
 
 def test_anonymous_admin_api_returns_401(client, child_category):
@@ -332,3 +333,24 @@ def test_delete_product_image_falls_back_to_next_main_image(operator_client, pro
         args=[product.public_id, first["public_id"]],
     )
     assert operator_client.delete(missing).status_code == 404
+
+
+def test_admin_product_list_filters_low_stock(client, child_category):
+    admin = User.objects.create_superuser(
+        username="stock_filter_admin",
+        email="stock_filter_admin@example.com",
+        password="Passw0rd123",
+    )
+    client.force_authenticate(user=admin)
+    normal = make_product(child_category, name="正常库存商品")
+    low = make_product(child_category, name="低库存商品")
+    make_sku(normal, sku_code="STOCK-NORMAL", stock=6)
+    make_sku(low, sku_code="STOCK-LOW", stock=5)
+
+    response = client.get(
+        reverse("catalog:admin-product-list"),
+        {"stock": "low"},
+    )
+
+    assert response.status_code == 200
+    assert [item["name"] for item in response.json()["results"]] == ["低库存商品"]

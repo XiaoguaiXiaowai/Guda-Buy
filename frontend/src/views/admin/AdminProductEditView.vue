@@ -17,7 +17,7 @@ import {
   updateProduct,
   updateSku,
   uploadProductImage,
-} from '@/api/catalog'
+} from '@/api/admin/catalog'
 import type {
   AdminCategory,
   AdminProduct,

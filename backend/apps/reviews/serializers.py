@@ -28,14 +28,6 @@ class ReviewImageUploadSerializer(serializers.Serializer):
     file = serializers.FileField(help_text="jpg/jpeg/png/webp，单张不超过 5MB")
 
 
-class ReviewRejectSerializer(serializers.Serializer):
-    reject_reason = serializers.CharField(
-        max_length=100,
-        trim_whitespace=True,
-        help_text="驳回原因，必填",
-    )
-
-
 # ---------------------------------------------------------------------------
 # 出参
 # ---------------------------------------------------------------------------
@@ -89,31 +81,3 @@ class ReviewEligibilitySerializer(serializers.Serializer):
     items = ReviewOrderItemSerializer(many=True)
     review = OrderReviewSerializer(allow_null=True)
     window_expires_at = serializers.DateTimeField(allow_null=True)
-
-
-class AdminReviewUserSerializer(serializers.Serializer):
-    public_id = serializers.CharField()
-    nickname = serializers.CharField()
-    username = serializers.CharField()
-
-
-class AdminReviewProductSerializer(serializers.Serializer):
-    public_id = serializers.CharField()
-    name = serializers.CharField()
-
-
-class AdminReviewSerializer(serializers.Serializer):
-    public_id = serializers.CharField()
-    order_no = serializers.CharField()
-    user = AdminReviewUserSerializer()
-    product = AdminReviewProductSerializer()
-    sku_spec = serializers.CharField()
-    rating = serializers.IntegerField()
-    content = serializers.CharField()
-    status = serializers.CharField()
-    status_text = serializers.CharField()
-    reject_reason = serializers.CharField(allow_blank=True)
-    is_anonymous = serializers.BooleanField()
-    images = ReviewImageSerializer(many=True)
-    created_at = serializers.DateTimeField()
-    updated_at = serializers.DateTimeField()

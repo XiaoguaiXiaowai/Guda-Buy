@@ -196,6 +196,8 @@ def support_user(db):
         is_staff=True,
     )
     user.groups.add(Group.objects.create(name="support"))
+    group = Group.objects.get(name="support")
+    group.permissions.add(Permission.objects.get(codename="view_all_order"))
     return user
 
 
