@@ -15,6 +15,7 @@ from apps.cart.models import CartItem
 from apps.catalog import cache as catalog_cache
 from apps.catalog.models import Product, Sku
 from apps.common.exceptions import BusinessError
+from apps.console import audit
 from apps.coupons import selectors as coupon_selectors
 from apps.coupons import services as coupon_services
 from apps.notifications import services as notification_services
@@ -431,13 +432,14 @@ def cancel_timeout_order(order_id: int) -> bool:
 # 发货、确认收货与自动确认
 # ---------------------------------------------------------------------------
 @transaction.atomic
-def ship_order(order_no: str, tracking_no: str, operator) -> Order:
+def ship_order(order_no: str, tracking_no: str, operator, actor=None) -> Order:
     order = Order.objects.select_for_update().filter(order_no=order_no).first()
     if order is None:
         raise BusinessError("ORDER_NOT_FOUND", "订单不存在", http_status=404)
     if order.status != Order.Status.PAID:
         raise BusinessError("ORDER_STATUS_CONFLICT", "仅已支付订单可发货", http_status=409)
 
+    before = {"status": order.status, "tracking_no": order.tracking_no}
     order.status = Order.Status.SHIPPED
     order.shipped_at = timezone.now()
     order.tracking_no = tracking_no.strip()
@@ -448,6 +450,20 @@ def ship_order(order_no: str, tracking_no: str, operator) -> Order:
         to_status=Order.Status.SHIPPED,
         operator=operator,
         remark=f"运单号 {order.tracking_no}",
+    )
+    audit.record(
+        actor,
+        "orders.order.ship",
+        target=order,
+        target_type="order",
+        target_public_id=order.order_no,
+        before=before,
+        after={
+            "status": order.status,
+            "tracking_no": order.tracking_no,
+            "shipped_at": order.shipped_at,
+        },
+        summary=f"运单号 {order.tracking_no}",
     )
     transaction.on_commit(lambda: notification_services.notify_order_shipped(order))
     return order

@@ -154,6 +154,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "support.tasks.close_inactive_conversations",
         "schedule": 3600.0,
     },
+    "console-archive-audit-logs": {
+        "task": "console.tasks.archive_audit_logs",
+        "schedule": 86400.0,
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -301,6 +305,7 @@ LOGGING = {
     "root": {"handlers": ["console", "app_file", "error_file"], "level": "INFO"},
     "loggers": {
         "guda.access": {"handlers": ["app_file"], "level": "INFO", "propagate": False},
+        "guda.admin": {"handlers": ["console", "app_file"], "level": "INFO", "propagate": False},
         "django.request": {
             "handlers": ["console", "error_file"],
             "level": "ERROR",
@@ -345,6 +350,7 @@ SUPPORT_BATCH_LIMIT = env.int("SUPPORT_BATCH_LIMIT", default=100)
 
 # 管理控制台（架构文档 12.2）
 CONSOLE_DASHBOARD_CACHE_SECONDS = env.int("CONSOLE_DASHBOARD_CACHE_SECONDS", default=60)
+CONSOLE_AUDIT_RETENTION_DAYS = env.int("CONSOLE_AUDIT_RETENTION_DAYS", default=365)
 
 # CMS 内容运营（架构文档 10.9 / 3.6）
 CMS_HOME_CACHE_SECONDS = env.int("CMS_HOME_CACHE_SECONDS", default=300)

@@ -5,6 +5,7 @@ from rest_framework import generics
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.console.audit import Actor
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 from apps.reviews import selectors, services
 from apps.reviews.models import Review
@@ -52,7 +53,7 @@ class AdminReviewApproveView(APIView):
         responses={200: AdminReviewSerializer},
     )
     def post(self, request, public_id: str):
-        review = services.approve_review(request.user, public_id)
+        review = services.approve_review(request.user, public_id, actor=Actor.from_request(request))
         return Response(selectors.admin_review_payload(review))
 
 
@@ -70,6 +71,9 @@ class AdminReviewRejectView(APIView):
         serializer = ReviewRejectSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         review = services.reject_review(
-            request.user, public_id, serializer.validated_data["reject_reason"]
+            request.user,
+            public_id,
+            serializer.validated_data["reject_reason"],
+            actor=Actor.from_request(request),
         )
         return Response(selectors.admin_review_payload(review))

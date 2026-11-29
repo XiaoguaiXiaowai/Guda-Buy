@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.common.exceptions import BusinessError
+from apps.console.audit import Actor
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 from apps.coupons import selectors, services
 from apps.coupons.models import Coupon
@@ -47,7 +48,9 @@ class AdminCouponListCreateView(generics.GenericAPIView):
     def post(self, request):
         serializer = CouponWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        coupon = services.create_coupon(request.user, serializer.validated_data)
+        coupon = services.create_coupon(
+            request.user, serializer.validated_data, actor=Actor.from_request(request)
+        )
         coupon = selectors.admin_coupon_queryset({}).filter(public_id=coupon.public_id).first()
         return Response(selectors.admin_coupon_payload(coupon), status=status.HTTP_201_CREATED)
 
@@ -69,6 +72,11 @@ class AdminCouponDetailView(APIView):
             raise BusinessError("COUPON_NOT_FOUND", "优惠券不存在", http_status=404)
         serializer = CouponWriteSerializer(data=request.data, partial=True, instance=coupon)
         serializer.is_valid(raise_exception=True)
-        services.update_coupon(request.user, public_id, serializer.validated_data)
+        services.update_coupon(
+            request.user,
+            public_id,
+            serializer.validated_data,
+            actor=Actor.from_request(request),
+        )
         coupon = selectors.admin_coupon_queryset({}).filter(public_id=public_id).first()
         return Response(selectors.admin_coupon_payload(coupon))

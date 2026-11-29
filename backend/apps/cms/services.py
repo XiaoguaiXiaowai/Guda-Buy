@@ -14,6 +14,7 @@ from apps.cms import cache
 from apps.cms.models import CmsAnnouncement, CmsBanner, CmsPage, CmsSection
 from apps.cms.sanitizer import SLUG_PATTERN, sanitize_html
 from apps.common.exceptions import BusinessError
+from apps.console import audit
 
 logger = logging.getLogger("guda.cms")
 
@@ -221,7 +222,7 @@ def update_page(public_id: str, data: dict, operator=None) -> CmsPage:
     return page
 
 
-def change_page_status(public_id: str, action: str, operator=None) -> CmsPage:
+def change_page_status(public_id: str, action: str, operator=None, actor=None) -> CmsPage:
     """发布 / 下线：只允许 DRAFT→PUBLISHED→OFFLINE 与 OFFLINE→PUBLISHED。"""
     page = get_page(public_id)
     target = {
@@ -241,10 +242,19 @@ def change_page_status(public_id: str, action: str, operator=None) -> CmsPage:
         )
 
     with transaction.atomic():
+        before = {"status": page.status, "published_at": page.published_at}
         page.status = target
         page.published_at = timezone.now() if target == CmsPage.Status.PUBLISHED else None
         page.updated_by = operator
         page.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
+        audit.record(
+            actor,
+            "cms.page.publish" if target == CmsPage.Status.PUBLISHED else "cms.page.unpublish",
+            target=page,
+            target_type="page",
+            before=before,
+            after={"status": page.status, "published_at": page.published_at},
+        )
     _invalidate()
     _audit(
         "cms.publish_page" if target == CmsPage.Status.PUBLISHED else "cms.offline_page",

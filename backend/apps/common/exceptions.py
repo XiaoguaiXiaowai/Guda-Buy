@@ -24,6 +24,43 @@ from rest_framework.response import Response
 from apps.common.request_id import get_request_id
 
 logger = logging.getLogger("guda.error")
+admin_logger = logging.getLogger("guda.admin")
+
+
+def _client_ip(request) -> str | None:
+    forwarded = (request.META.get("HTTP_X_FORWARDED_FOR") or "").split(",")[0].strip()
+    return forwarded or request.META.get("REMOTE_ADDR") or None
+
+
+def log_console_denied(request, http_status: int, code: str) -> None:
+    """管理端 401/403 结构化日志；只写日志、不落数据库审计（T2.6）。"""
+    if request is None:
+        return
+    path = getattr(request, "path", "") or ""
+    if not path.startswith("/api/v1/admin/"):
+        return
+
+    user = getattr(request, "user", None)
+    user_public_id = None
+    if user is not None and getattr(user, "is_authenticated", False):
+        user_public_id = getattr(user, "public_id", None)
+
+    admin_logger.info(
+        "管理端拒绝访问 %s %s -> %s",
+        getattr(request, "method", ""),
+        path,
+        http_status,
+        extra={
+            "action": "console.access_denied",
+            "path": path,
+            "method": getattr(request, "method", ""),
+            "user_public_id": user_public_id,
+            "ip": _client_ip(request),
+            "result": http_status,
+            "error_code": code,
+            "request_id": get_request_id() or "-",
+        },
+    )
 
 
 class BusinessError(Exception):
@@ -97,6 +134,8 @@ def _message_of(exc: Exception, fallback: str) -> str:
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     """DRF 全局异常处理：所有错误统一为 4.3 结构，500 不暴露堆栈。"""
     if isinstance(exc, BusinessError):
+        if exc.http_status in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN):
+            log_console_denied(context.get("request"), exc.http_status, exc.code)
         return Response(
             build_error_payload(exc.code, exc.message, exc.detail),
             status=exc.http_status,
@@ -129,12 +168,17 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
             message = "请求过于频繁，请稍后再试"
             detail = {"retry_after": exc.wait}
 
+        if http_status in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN):
+            log_console_denied(context.get("request"), http_status, code)
         response = Response(build_error_payload(code, message, detail), status=http_status)
         return response
 
     if isinstance(exc, Http404):
         return JsonResponse(build_error_payload("COMMON_NOT_FOUND", "资源不存在"), status=404)
     if isinstance(exc, PermissionDenied):
+        log_console_denied(
+            context.get("request"), status.HTTP_403_FORBIDDEN, "COMMON_PERMISSION_DENIED"
+        )
         return JsonResponse(
             build_error_payload("COMMON_PERMISSION_DENIED", "无权限访问该资源"), status=403
         )

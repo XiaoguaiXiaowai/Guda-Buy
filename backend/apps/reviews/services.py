@@ -13,6 +13,7 @@ from PIL import Image, UnidentifiedImageError
 
 from apps.catalog import cache as catalog_cache
 from apps.common.exceptions import BusinessError
+from apps.console import audit
 from apps.orders.models import Order
 from apps.reviews.models import Review, ReviewImage
 
@@ -259,22 +260,31 @@ def _get_review_for_audit(public_id: str, *, lock: bool = False) -> Review:
     return review
 
 
-def approve_review(operator, public_id: str) -> Review:
+def approve_review(operator, public_id: str, actor=None) -> Review:
     """审核通过：仅 PENDING 可流转，并失效商品详情缓存以更新评分聚合。"""
     with transaction.atomic():
         review = _get_review_for_audit(public_id, lock=True)
         if review.status != Review.Status.PENDING:
             raise BusinessError("REVIEW_STATUS_CONFLICT", "仅待审核评价可审核", http_status=409)
+        before = {"status": review.status, "reject_reason": review.reject_reason}
         review.status = Review.Status.APPROVED
         review.reject_reason = ""
         review.save(update_fields=["status", "reject_reason", "updated_at"])
         transaction.on_commit(catalog_cache.bump_product_version)
         transaction.on_commit(lambda: _notify_review_result(review, approved=True))
+        audit.record(
+            actor,
+            "reviews.review.approve",
+            target=review,
+            target_type="review",
+            before=before,
+            after={"status": review.status, "reject_reason": review.reject_reason},
+        )
         _audit("reviews.approve", review, operator)
     return review
 
 
-def reject_review(operator, public_id: str, reject_reason: str) -> Review:
+def reject_review(operator, public_id: str, reject_reason: str, actor=None) -> Review:
     """审核驳回：必须填写原因，并失效商品详情缓存。"""
     reason = (reject_reason or "").strip()
     if not reason:
@@ -286,10 +296,20 @@ def reject_review(operator, public_id: str, reject_reason: str) -> Review:
         review = _get_review_for_audit(public_id, lock=True)
         if review.status != Review.Status.PENDING:
             raise BusinessError("REVIEW_STATUS_CONFLICT", "仅待审核评价可审核", http_status=409)
+        before = {"status": review.status, "reject_reason": review.reject_reason}
         review.status = Review.Status.REJECTED
         review.reject_reason = reason
         review.save(update_fields=["status", "reject_reason", "updated_at"])
         transaction.on_commit(catalog_cache.bump_product_version)
         transaction.on_commit(lambda: _notify_review_result(review, approved=False))
+        audit.record(
+            actor,
+            "reviews.review.reject",
+            target=review,
+            target_type="review",
+            before=before,
+            after={"status": review.status, "reject_reason": review.reject_reason},
+            summary=reason,
+        )
         _audit("reviews.reject", review, operator, reason)
     return review

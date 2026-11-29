@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.catalog.models import Product, Sku
+from apps.console.models import AuditLog
 from apps.orders.models import Order
 from apps.reviews.models import Review
 from apps.support.models import SupportConversation
@@ -143,6 +144,36 @@ def dashboard_cache_key(user) -> str:
         ).hexdigest()
         permission_part = digest[:16]
     return f"console:dashboard:summary:{role_part}:{permission_part}"
+
+
+def audit_log_queryset(
+    *,
+    start=None,
+    end=None,
+    operator_public_id: str = "",
+    action: str = "",
+    target_type: str = "",
+    target_public_id: str = "",
+):
+    """审计列表：强制带时间范围，其余条件均可选。"""
+    queryset = AuditLog.objects.select_related("operator")
+    if start is not None:
+        queryset = queryset.filter(created_at__gte=start)
+    if end is not None:
+        queryset = queryset.filter(created_at__lte=end)
+    if operator_public_id:
+        queryset = queryset.filter(operator__public_id=operator_public_id)
+    if action:
+        queryset = queryset.filter(action=action)
+    if target_type:
+        queryset = queryset.filter(target_type=target_type)
+    if target_public_id:
+        queryset = queryset.filter(target_public_id=target_public_id)
+    return queryset
+
+
+def get_audit_log(public_id: str) -> AuditLog | None:
+    return AuditLog.objects.select_related("operator").filter(public_id=public_id).first()
 
 
 def get_dashboard_summary(user) -> dict:

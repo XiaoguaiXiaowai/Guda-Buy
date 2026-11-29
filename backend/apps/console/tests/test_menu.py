@@ -28,7 +28,15 @@ def test_support_menu_only_contains_permitted_sections(support):
 def test_superuser_sees_full_menu(admin_user):
     menus = build_menu(admin_user)
 
-    assert keys(menus) == ["dashboard", "catalog", "cms", "coupons", "reviews", "support"]
+    assert keys(menus) == [
+        "dashboard",
+        "catalog",
+        "cms",
+        "coupons",
+        "reviews",
+        "support",
+        "audit-logs",
+    ]
 
 
 def test_empty_group_is_removed(customer):

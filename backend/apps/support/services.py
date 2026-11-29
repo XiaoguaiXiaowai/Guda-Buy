@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.common.exceptions import BusinessError
+from apps.console import audit
 from apps.orders.models import Order
 from apps.support.models import SupportConversation, SupportMessage
 from apps.support.permissions import is_support_staff
@@ -167,7 +168,8 @@ def send_message(user, public_id: str, content: str) -> SupportMessage:
     return message
 
 
-def assign_conversation(agent, public_id: str) -> SupportConversation:
+@transaction.atomic
+def assign_conversation(agent, public_id: str, actor=None) -> SupportConversation:
     """接管会话：条件更新保证并发下仅一人成功。"""
     now = timezone.now()
     updated = SupportConversation.objects.filter(
@@ -193,12 +195,25 @@ def assign_conversation(agent, public_id: str) -> SupportConversation:
             )
         return conversation
 
+    audit.record(
+        actor,
+        "support.conversation.assign",
+        target=conversation,
+        target_type="conversation",
+        before={"status": SupportConversation.Status.WAITING},
+        after={
+            "status": SupportConversation.Status.ACTIVE,
+            "agent": getattr(agent, "username", ""),
+        },
+    )
     _audit("support.assign", conversation, agent)
     return conversation
 
 
 @transaction.atomic
-def close_conversation(operator, public_id: str, *, auto: bool = False) -> SupportConversation:
+def close_conversation(
+    operator, public_id: str, *, auto: bool = False, actor=None
+) -> SupportConversation:
     """关闭会话：关闭后双方只读，并写入一条系统消息。重复关闭幂等。"""
     conversation = (
         SupportConversation.objects.select_for_update()
@@ -211,6 +226,7 @@ def close_conversation(operator, public_id: str, *, auto: bool = False) -> Suppo
     if conversation.status == SupportConversation.Status.CLOSED:
         return conversation
 
+    before = {"status": conversation.status}
     conversation.status = SupportConversation.Status.CLOSED
     conversation.closed_at = timezone.now()
     conversation.save(update_fields=["status", "closed_at", "updated_at"])
@@ -220,6 +236,15 @@ def close_conversation(operator, public_id: str, *, auto: bool = False) -> Suppo
         else "客服已结束本次会话，如有疑问可重新发起咨询。"
     )
     _system_message(conversation, content)
+    audit.record(
+        actor,
+        "support.conversation.close",
+        target=conversation,
+        target_type="conversation",
+        before=before,
+        after={"status": conversation.status},
+        summary="系统自动关闭" if auto else "客服关闭会话",
+    )
     _audit("support.auto_close" if auto else "support.close", conversation, operator)
     return conversation
 

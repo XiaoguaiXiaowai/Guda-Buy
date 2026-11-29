@@ -13,6 +13,7 @@ from PIL import Image, UnidentifiedImageError
 from apps.catalog import cache
 from apps.catalog.models import Category, Product, ProductImage, Sku, StockLog
 from apps.common.exceptions import BusinessError
+from apps.console import audit
 
 logger = logging.getLogger("guda.catalog")
 
@@ -106,27 +107,49 @@ def _leaf_category(public_id: str) -> Category:
     return category
 
 
-def create_product(data: dict, operator=None) -> Product:
+def _product_snapshot(product: Product) -> dict:
+    """审计用商品快照：只包含白名单字段。"""
+    return {
+        "name": product.name,
+        "status": product.status,
+        "category": product.category.name if product.category_id else "",
+        "main_image": product.main_image,
+        "sort_weight": product.sort_weight,
+        "price_min": f"{product.price_min:.2f}",
+        "price_max": f"{product.price_max:.2f}",
+    }
+
+
+def create_product(data: dict, operator=None, actor=None) -> Product:
     payload = dict(data)
     category = _leaf_category(payload.pop("category_public_id"))
     name = (payload.pop("name") or "").strip()
     if not 2 <= len(name) <= 120:
         raise BusinessError("COMMON_VALIDATION_ERROR", "商品名称需为 2–120 个字符")
 
-    product = Product.objects.create(
-        category=category,
-        name=name,
-        status=Product.Status.DRAFT,
-        created_by=operator,
-        updated_by=operator,
-        **payload,
-    )
+    with transaction.atomic():
+        product = Product.objects.create(
+            category=category,
+            name=name,
+            status=Product.Status.DRAFT,
+            created_by=operator,
+            updated_by=operator,
+            **payload,
+        )
+        audit.record(
+            actor,
+            "catalog.product.create",
+            target=product,
+            target_type="product",
+            after=_product_snapshot(product),
+        )
     _invalidate_catalog()
     return product
 
 
-def update_product(public_id: str, data: dict, operator=None) -> Product:
+def update_product(public_id: str, data: dict, operator=None, actor=None) -> Product:
     product = get_product(public_id)
+    before = _product_snapshot(product)
     payload = dict(data)
     if "category_public_id" in payload:
         product.category = _leaf_category(payload.pop("category_public_id"))
@@ -139,18 +162,37 @@ def update_product(public_id: str, data: dict, operator=None) -> Product:
     for key, value in payload.items():
         setattr(product, key, value)
     product.updated_by = operator
-    product.save()
+    with transaction.atomic():
+        product.save()
+        audit.record(
+            actor,
+            "catalog.product.update",
+            target=product,
+            target_type="product",
+            before=before,
+            after=_product_snapshot(product),
+        )
     _invalidate_catalog()
     return product
 
 
-def delete_product(public_id: str) -> None:
+def delete_product(public_id: str, operator=None, actor=None) -> None:
     product = get_product(public_id)
-    product.soft_delete()
+    before = _product_snapshot(product)
+    with transaction.atomic():
+        product.soft_delete()
+        audit.record(
+            actor,
+            "catalog.product.delete",
+            target=product,
+            target_type="product",
+            before=before,
+            summary="软删除商品",
+        )
     _invalidate_catalog()
 
 
-def publish_product(public_id: str, operator=None) -> Product:
+def publish_product(public_id: str, operator=None, actor=None) -> Product:
     product = get_product(public_id)
     on_sale_skus = product.skus.filter(is_deleted=False, status=Sku.Status.ON_SALE)
     if not on_sale_skus.exists():
@@ -159,21 +201,40 @@ def publish_product(public_id: str, operator=None) -> Product:
         return product
 
     with transaction.atomic():
+        before = {"status": product.status}
         product.status = Product.Status.ON_SALE
         product.updated_by = operator
         product.save(update_fields=["status", "updated_by", "updated_at"])
         refresh_price_range(product)
+        audit.record(
+            actor,
+            "catalog.product.publish",
+            target=product,
+            target_type="product",
+            before=before,
+            after={"status": product.status},
+        )
     _invalidate_catalog()
     return product
 
 
-def unpublish_product(public_id: str, operator=None) -> Product:
+def unpublish_product(public_id: str, operator=None, actor=None) -> Product:
     product = get_product(public_id)
     if product.status != Product.Status.ON_SALE:
         raise BusinessError("PRODUCT_STATUS_CONFLICT", "仅上架商品可下架", http_status=409)
-    product.status = Product.Status.OFF_SALE
-    product.updated_by = operator
-    product.save(update_fields=["status", "updated_by", "updated_at"])
+    with transaction.atomic():
+        before = {"status": product.status}
+        product.status = Product.Status.OFF_SALE
+        product.updated_by = operator
+        product.save(update_fields=["status", "updated_by", "updated_at"])
+        audit.record(
+            actor,
+            "catalog.product.unpublish",
+            target=product,
+            target_type="product",
+            before=before,
+            after={"status": product.status},
+        )
     _invalidate_catalog()
     return product
 
@@ -262,7 +323,9 @@ def update_sku(public_id: str, data: dict) -> Sku:
     return sku
 
 
-def adjust_stock(sku_public_id: str, change: int, reason: str = "", operator=None) -> Sku:
+def adjust_stock(
+    sku_public_id: str, change: int, reason: str = "", operator=None, actor=None
+) -> Sku:
     """库存调整只允许增量：单次增加、校验上限、写流水并记录操作人。"""
     if not isinstance(change, int) or change <= 0:
         raise BusinessError("PRODUCT_STOCK_INVALID", "库存调整仅支持正整数增量", http_status=422)
@@ -294,6 +357,15 @@ def adjust_stock(sku_public_id: str, change: int, reason: str = "", operator=Non
             stock_before=before,
             stock_after=after,
             reason=(reason or "").strip()[:100],
+        )
+        audit.record(
+            actor,
+            "catalog.sku.stock_change",
+            target=sku,
+            target_type="sku",
+            before={"sku_code": sku.sku_code, "stock_before": before},
+            after={"sku_code": sku.sku_code, "stock_after": after, "change": change},
+            summary=(reason or "").strip()[:100],
         )
     logger.info(
         "库存调整 sku=%s change=%+d stock=%d->%d operator=%s",

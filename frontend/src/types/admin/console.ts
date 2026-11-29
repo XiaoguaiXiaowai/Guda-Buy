@@ -42,3 +42,38 @@ export interface DashboardSummary {
   metrics: DashboardMetrics
   todos: DashboardTodo[]
 }
+
+export interface AuditLogItem {
+  public_id: string
+  operator_name: string
+  roles: string[]
+  action: string
+  target_type: string
+  target_public_id: string
+  summary: string
+  result: string
+  ip: string | null
+  request_id: string
+  created_at: string
+}
+
+export interface AuditLogChanges {
+  before?: Record<string, unknown>
+  after?: Record<string, unknown>
+}
+
+export interface AuditLogDetail extends AuditLogItem {
+  changes: AuditLogChanges
+  user_agent: string
+}
+
+export interface AuditLogQuery {
+  start?: string
+  end?: string
+  operator?: string
+  action?: string
+  target_type?: string
+  target_public_id?: string
+  page?: number
+  page_size?: number
+}

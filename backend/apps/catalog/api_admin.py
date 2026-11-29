@@ -21,6 +21,7 @@ from apps.catalog.serializers_admin import (
     SkuWriteSerializer,
     StockAdjustSerializer,
 )
+from apps.console.audit import Actor
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 
 ADMIN_PRODUCT_PARAMS = [
@@ -109,7 +110,11 @@ class AdminProductListCreateView(generics.GenericAPIView):
     def post(self, request):
         serializer = ProductWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        product = services.create_product(serializer.validated_data, operator=request.user)
+        product = services.create_product(
+            serializer.validated_data,
+            operator=request.user,
+            actor=Actor.from_request(request),
+        )
         return Response(
             AdminProductSerializer(product, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -136,7 +141,10 @@ class AdminProductDetailView(APIView):
         serializer = ProductWriteSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         product = services.update_product(
-            public_id, serializer.validated_data, operator=request.user
+            public_id,
+            serializer.validated_data,
+            operator=request.user,
+            actor=Actor.from_request(request),
         )
         product = selectors.get_admin_product(product.public_id)
         return Response(AdminProductSerializer(product, context={"request": request}).data)
@@ -145,8 +153,8 @@ class AdminProductDetailView(APIView):
         summary="下架并软删除商品",
         responses={204: OpenApiResponse(description="已删除")},
     )
-    def delete(self, request, public_id: str):  # noqa: ARG002
-        services.delete_product(public_id)
+    def delete(self, request, public_id: str):
+        services.delete_product(public_id, operator=request.user, actor=Actor.from_request(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -156,7 +164,9 @@ class AdminProductPublishView(APIView):
 
     @extend_schema(summary="上架商品", request=None, responses=AdminProductSerializer)
     def post(self, request, public_id: str):
-        services.publish_product(public_id, operator=request.user)
+        services.publish_product(
+            public_id, operator=request.user, actor=Actor.from_request(request)
+        )
         product = selectors.get_admin_product(public_id)
         return Response(AdminProductSerializer(product, context={"request": request}).data)
 
@@ -167,7 +177,9 @@ class AdminProductUnpublishView(APIView):
 
     @extend_schema(summary="下架商品", request=None, responses=AdminProductSerializer)
     def post(self, request, public_id: str):
-        services.unpublish_product(public_id, operator=request.user)
+        services.unpublish_product(
+            public_id, operator=request.user, actor=Actor.from_request(request)
+        )
         product = selectors.get_admin_product(public_id)
         return Response(AdminProductSerializer(product, context={"request": request}).data)
 
@@ -223,6 +235,7 @@ class AdminSkuStockView(APIView):
             serializer.validated_data["change"],
             reason=serializer.validated_data.get("reason", ""),
             operator=request.user,
+            actor=Actor.from_request(request),
         )
         return Response(AdminSkuSerializer(sku).data)
 

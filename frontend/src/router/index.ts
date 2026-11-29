@@ -209,6 +209,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '客服工作台', permission: 'support.view_conversation' },
       },
       {
+        path: 'audit-logs',
+        name: 'admin-audit-logs',
+        component: () => import('@/views/admin/AdminAuditLogView.vue'),
+        meta: { title: '审计日志', permission: 'console.view_auditlog' },
+      },
+      {
         path: '403',
         name: 'admin-forbidden',
         component: () => import('@/views/admin/AdminForbiddenView.vue'),

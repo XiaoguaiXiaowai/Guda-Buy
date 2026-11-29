@@ -19,6 +19,7 @@ from apps.cms.serializers_admin import (
     PageWriteSerializer,
     SectionWriteSerializer,
 )
+from apps.console.audit import Actor
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 
 ADMIN_PAGE_PARAMS = [
@@ -141,7 +142,10 @@ class AdminCmsPageStatusView(APIView):
         serializer = PageStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         services.change_page_status(
-            public_id, serializer.validated_data["action"], operator=request.user
+            public_id,
+            serializer.validated_data["action"],
+            operator=request.user,
+            actor=Actor.from_request(request),
         )
         return Response(AdminPageSerializer(selectors.get_admin_page(public_id)).data)
 

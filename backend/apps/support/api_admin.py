@@ -5,6 +5,7 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.console.audit import Actor
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 from apps.support import selectors, services
 from apps.support.models import SupportConversation
@@ -92,7 +93,9 @@ class AdminConversationAssignView(APIView):
         responses={200: AdminSupportConversationSerializer},
     )
     def post(self, request, public_id: str):
-        conversation = services.assign_conversation(request.user, public_id)
+        conversation = services.assign_conversation(
+            request.user, public_id, actor=Actor.from_request(request)
+        )
         return Response(selectors.conversation_payload(conversation, admin=True))
 
 
@@ -107,5 +110,7 @@ class AdminConversationCloseView(APIView):
         responses={200: AdminSupportConversationSerializer},
     )
     def post(self, request, public_id: str):
-        conversation = services.close_conversation(request.user, public_id)
+        conversation = services.close_conversation(
+            request.user, public_id, actor=Actor.from_request(request)
+        )
         return Response(selectors.conversation_payload(conversation, admin=True))

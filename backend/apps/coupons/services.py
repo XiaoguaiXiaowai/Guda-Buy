@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.catalog.models import Category, Product
 from apps.common.exceptions import BusinessError
+from apps.console import audit
 from apps.coupons.models import Coupon, CouponScope, UserCoupon
 from apps.orders.pricing import calculate, money
 
@@ -419,7 +420,23 @@ def _replace_scopes(coupon: Coupon, categories: list[Category], products: list[P
     )
 
 
-def create_coupon(operator, data: dict) -> Coupon:
+def _coupon_snapshot(coupon: Coupon) -> dict:
+    """审计用券模板快照：只包含白名单字段。"""
+    return {
+        "name": coupon.name,
+        "coupon_type": coupon.coupon_type,
+        "value": f"{coupon.value:.2f}",
+        "min_amount": f"{coupon.min_amount:.2f}",
+        "total_quantity": coupon.total_quantity,
+        "per_user_limit": coupon.per_user_limit,
+        "scope_type": coupon.scope_type,
+        "status": coupon.status,
+        "valid_from": coupon.valid_from,
+        "valid_to": coupon.valid_to,
+    }
+
+
+def create_coupon(operator, data: dict, actor=None) -> Coupon:
     """运营创建券：校验适用范围后写入模板与范围明细。"""
     categories, products = _resolve_scope_targets(
         data["scope_type"],
@@ -433,10 +450,17 @@ def create_coupon(operator, data: dict) -> Coupon:
             updated_by=operator,
         )
         _replace_scopes(coupon, categories, products)
+        audit.record(
+            actor,
+            "coupons.coupon.create",
+            target=coupon,
+            target_type="coupon",
+            after=_coupon_snapshot(coupon),
+        )
     return coupon
 
 
-def update_coupon(operator, public_id: str, data: dict) -> Coupon:
+def update_coupon(operator, public_id: str, data: dict, actor=None) -> Coupon:
     """仅未开始发放（claimed_quantity=0）的券可修改。"""
     coupon = Coupon.objects.filter(public_id=public_id, is_deleted=False).first()
     if coupon is None:
@@ -444,6 +468,7 @@ def update_coupon(operator, public_id: str, data: dict) -> Coupon:
     if coupon.claimed_quantity > 0:
         raise BusinessError("COUPON_STATUS_CONFLICT", "券已开始发放，不能修改", http_status=409)
 
+    before = _coupon_snapshot(coupon)
     scope_type = data.get("scope_type", coupon.scope_type)
     category_ids = data.get("scope_category_public_ids")
     product_ids = data.get("scope_product_public_ids")
@@ -478,4 +503,15 @@ def update_coupon(operator, public_id: str, data: dict) -> Coupon:
         coupon.save()
         if scopes_provided or "scope_type" in data:
             _replace_scopes(coupon, categories, products)
+        stopped = (
+            coupon.status == Coupon.Status.STOPPED and before["status"] != Coupon.Status.STOPPED
+        )
+        audit.record(
+            actor,
+            "coupons.coupon.disable" if stopped else "coupons.coupon.update",
+            target=coupon,
+            target_type="coupon",
+            before=before,
+            after=_coupon_snapshot(coupon),
+        )
     return coupon

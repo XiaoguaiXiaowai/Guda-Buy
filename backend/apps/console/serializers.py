@@ -46,3 +46,22 @@ class DashboardSummarySerializer(serializers.Serializer):
     generated_at = serializers.DateTimeField()
     metrics = DashboardMetricsSerializer()
     todos = DashboardTodoSerializer(many=True)
+
+
+class AuditLogListSerializer(serializers.Serializer):
+    public_id = serializers.CharField()
+    operator_name = serializers.CharField()
+    roles = serializers.ListField(child=serializers.CharField(), required=False)
+    action = serializers.CharField()
+    target_type = serializers.CharField()
+    target_public_id = serializers.CharField()
+    summary = serializers.CharField()
+    result = serializers.CharField()
+    ip = serializers.CharField(allow_null=True)
+    request_id = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class AuditLogDetailSerializer(AuditLogListSerializer):
+    changes = serializers.DictField()
+    user_agent = serializers.CharField()

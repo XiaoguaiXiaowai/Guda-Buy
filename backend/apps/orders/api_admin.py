@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.common.exceptions import BusinessError
+from apps.console.audit import Actor
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 from apps.orders import selectors, services
 from apps.orders.models import Order
@@ -62,6 +63,11 @@ class AdminOrderShipView(APIView):
     def post(self, request, order_no: str):
         serializer = ShipOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.ship_order(order_no, serializer.validated_data["tracking_no"], request.user)
+        services.ship_order(
+            order_no,
+            serializer.validated_data["tracking_no"],
+            request.user,
+            actor=Actor.from_request(request),
+        )
         order = _fetch_order(order_no)
         return Response(selectors.order_detail(order, include_user=True))
