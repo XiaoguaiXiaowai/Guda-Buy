@@ -74,6 +74,7 @@ FIELD_WHITELISTS: dict[str, frozenset[str]] = {
     "review": frozenset({"status", "reject_reason", "rating"}),
     "order": frozenset({"status", "tracking_no", "payable_amount", "shipped_at", "reason"}),
     "conversation": frozenset({"status", "agent", "order"}),
+    "export": frozenset({"resource", "filters", "row_count", "mode", "status"}),
 }
 
 DEFAULT_ALLOWED_FIELDS = frozenset({"status", "name", "title", "reason"})

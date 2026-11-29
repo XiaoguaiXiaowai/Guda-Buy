@@ -1,11 +1,7 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 
-import {
-  getAccessToken,
-  refreshAccessToken,
-  setAccessToken,
-} from '@/api/authToken'
+import { getAccessToken, refreshAccessToken, setAccessToken } from '@/api/authToken'
 import type { ApiError } from '@/types/api'
 
 interface RetryConfig extends InternalAxiosRequestConfig {
@@ -50,8 +46,18 @@ http.interceptors.response.use(
       setAccessToken(null)
     }
 
+    let payload = error.response?.data as unknown
+    // blob 请求（如导出下载）失败时响应体是 Blob，先解析回统一错误结构
+    if (payload instanceof Blob) {
+      try {
+        payload = JSON.parse(await payload.text())
+      } catch {
+        payload = undefined
+      }
+    }
+
     const message =
-      error.response?.data?.message ??
+      (payload as ApiError | undefined)?.message ??
       (error.code === 'ECONNABORTED' ? '请求超时，请稍后重试' : '网络异常，请稍后重试')
 
     ElMessage.error(message)

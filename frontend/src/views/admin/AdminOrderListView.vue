@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -10,6 +10,7 @@ import {
   shipAdminOrder,
 } from '@/api/admin/orders'
 import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminExportPanel from '@/components/admin/AdminExportPanel.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import PermissionButton from '@/components/admin/PermissionButton.vue'
@@ -51,6 +52,14 @@ const filters = reactive({
   page: 1,
   pageSize: 10,
 })
+
+const exportFilters = computed<Record<string, string | undefined>>(() => ({
+  status: filters.status || undefined,
+  order_no: filters.orderNo.trim() || undefined,
+  email: filters.email.trim() || undefined,
+  created_from: filters.range?.[0] || undefined,
+  created_to: filters.range?.[1] || undefined,
+}))
 
 async function load(): Promise<void> {
   loading.value = true
@@ -97,12 +106,17 @@ function canRefund(order: AdminOrderBrief): boolean {
 async function ship(order: AdminOrderBrief): Promise<void> {
   let trackingNo = ''
   try {
-    const result = await ElMessageBox.prompt('请输入运单号（5–40 位字母、数字或短横线）。', '订单发货', {
-      confirmButtonText: '发货',
-      cancelButtonText: '取消',
-      inputPlaceholder: '例如 SF1234567890',
-      inputValidator: (value: string) => TRACKING_PATTERN.test((value || '').trim()) || '运单号格式不正确',
-    })
+    const result = await ElMessageBox.prompt(
+      '请输入运单号（5–40 位字母、数字或短横线）。',
+      '订单发货',
+      {
+        confirmButtonText: '发货',
+        cancelButtonText: '取消',
+        inputPlaceholder: '例如 SF1234567890',
+        inputValidator: (value: string) =>
+          TRACKING_PATTERN.test((value || '').trim()) || '运单号格式不正确',
+      },
+    )
     trackingNo = String(result.value || '').trim()
   } catch {
     return
@@ -122,18 +136,22 @@ async function ship(order: AdminOrderBrief): Promise<void> {
 async function refund(order: AdminOrderBrief): Promise<void> {
   let reason = ''
   try {
-    const result = await ElMessageBox.prompt('请输入退款原因（1–100 字），将写入审计与状态流水。', '订单退款', {
-      confirmButtonText: '确认退款',
-      cancelButtonText: '取消',
-      inputType: 'textarea',
-      inputValidator: (value: string) => {
-        const text = (value || '').trim()
-        if (!text) {
-          return '退款原因必填'
-        }
-        return text.length <= 100 || '退款原因不能超过 100 字'
+    const result = await ElMessageBox.prompt(
+      '请输入退款原因（1–100 字），将写入审计与状态流水。',
+      '订单退款',
+      {
+        confirmButtonText: '确认退款',
+        cancelButtonText: '取消',
+        inputType: 'textarea',
+        inputValidator: (value: string) => {
+          const text = (value || '').trim()
+          if (!text) {
+            return '退款原因必填'
+          }
+          return text.length <= 100 || '退款原因不能超过 100 字'
+        },
       },
-    })
+    )
     reason = String(result.value || '').trim()
   } catch {
     return
@@ -208,6 +226,7 @@ onMounted(() => {
   <section class="admin-page">
     <AdminPageHeader eyebrow="交易后台" title="订单管理">
       <template #actions>
+        <AdminExportPanel resource="orders" :filters="exportFilters" />
         <PermissionButton
           perm="orders.ship_order"
           type="primary"

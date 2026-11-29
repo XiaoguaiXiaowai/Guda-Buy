@@ -158,6 +158,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "console.tasks.archive_audit_logs",
         "schedule": 86400.0,
     },
+    "console-cleanup-expired-exports": {
+        "task": "console.tasks.cleanup_expired_exports",
+        "schedule": 86400.0,
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -188,6 +192,7 @@ REST_FRAMEWORK = {
         "login": "5/min",
         "register": "3/min",
         "email_code": "3/min",
+        "admin_export": "10/hour",
     },
     "UNAUTHENTICATED_USER": None,
 }
@@ -351,6 +356,11 @@ SUPPORT_BATCH_LIMIT = env.int("SUPPORT_BATCH_LIMIT", default=100)
 # 管理控制台（架构文档 12.2）
 CONSOLE_DASHBOARD_CACHE_SECONDS = env.int("CONSOLE_DASHBOARD_CACHE_SECONDS", default=60)
 CONSOLE_AUDIT_RETENTION_DAYS = env.int("CONSOLE_AUDIT_RETENTION_DAYS", default=365)
+# 数据导出：同步阈值、单次上限、文件有效期与私有目录（架构文档 7.5 / 12.2）
+CONSOLE_EXPORT_SYNC_LIMIT = env.int("CONSOLE_EXPORT_SYNC_LIMIT", default=2000)
+CONSOLE_EXPORT_MAX_ROWS = env.int("CONSOLE_EXPORT_MAX_ROWS", default=100000)
+CONSOLE_EXPORT_TTL_HOURS = env.int("CONSOLE_EXPORT_TTL_HOURS", default=24)
+CONSOLE_PRIVATE_EXPORT_DIR = env.str("CONSOLE_PRIVATE_EXPORT_DIR", default="private/exports")
 # 订单详情中按角色脱敏收货地址：命中角色只返回省市区与 ****，默认对客服脱敏
 CONSOLE_ORDER_ADDRESS_MASKED_ROLES = env.list(
     "CONSOLE_ORDER_ADDRESS_MASKED_ROLES", default=["support"]

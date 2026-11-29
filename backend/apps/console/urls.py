@@ -19,4 +19,15 @@ urlpatterns = [
         api.AdminAuditLogDetailView.as_view(),
         name="audit-log-detail",
     ),
+    path("admin/exports/", api.AdminExportListCreateView.as_view(), name="export-list"),
+    path(
+        "admin/exports/<str:public_id>/",
+        api.AdminExportDetailView.as_view(),
+        name="export-detail",
+    ),
+    path(
+        "admin/exports/<str:public_id>/download/",
+        api.AdminExportDownloadView.as_view(),
+        name="export-download",
+    ),
 ]

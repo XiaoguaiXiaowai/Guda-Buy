@@ -3,6 +3,7 @@
 `console.*` 权限点必须挂在某个模型上才能通过 Django 迁移落库；
 `ConsolePermission` 不落表（managed=False），仅用于承载权限点。
 `AuditLog` 为只增不改的业务审计表，不继承 `BaseModel`，无软删除字段。
+`ExportJob` 记录异步导出任务；文件写入私有目录，仅通过鉴权接口下载。
 """
 
 import uuid
@@ -60,6 +61,56 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.action}@{self.created_at:%Y-%m-%d %H:%M:%S}"
+
+    def save(self, *args, **kwargs):
+        if not self.public_id:
+            self.public_id = uuid.uuid4().hex
+        return super().save(*args, **kwargs)
+
+
+class ExportJob(models.Model):
+    """数据导出任务：小数据量同步返回，大数据量异步生成私有文件。"""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "排队中"
+        RUNNING = "RUNNING", "生成中"
+        SUCCESS = "SUCCESS", "已完成"
+        FAILED = "FAILED", "已失败"
+        EXPIRED = "EXPIRED", "已过期"
+
+    public_id = models.CharField("对外标识", max_length=32, unique=True, editable=False)
+    operator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name="发起人",
+    )
+    operator_name = models.CharField("发起人名称快照", max_length=64, blank=True, default="")
+    resource = models.CharField("导出资源", max_length=32)
+    filters = models.JSONField("查询条件快照", default=dict, blank=True)
+    status = models.CharField("状态", max_length=16, choices=Status.choices, default=Status.PENDING)
+    row_count = models.IntegerField("导出行数", default=0)
+    file_path = models.CharField("私有文件路径", max_length=255, blank=True, default="")
+    error_message = models.CharField("失败原因", max_length=255, blank=True, default="")
+    expires_at = models.DateTimeField("过期时间")
+    created_at = models.DateTimeField("创建时间", auto_now_add=True, db_index=True)
+    finished_at = models.DateTimeField("完成时间", null=True, blank=True)
+
+    class Meta:
+        db_table = "console_export_jobs"
+        verbose_name = "管理端导出任务"
+        verbose_name_plural = "管理端导出任务"
+        ordering = ["-created_at", "-id"]
+        default_permissions = ()
+        indexes = [
+            models.Index(fields=["operator", "created_at"], name="console_export_operator_idx"),
+            models.Index(fields=["status", "expires_at"], name="console_export_expiry_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.resource}@{self.created_at:%Y-%m-%d %H:%M:%S}"
 
     def save(self, *args, **kwargs):
         if not self.public_id:

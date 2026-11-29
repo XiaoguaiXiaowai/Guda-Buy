@@ -1,19 +1,24 @@
-"""管理控制台 HTTP 适配层：权限快照、仪表盘与审计（T0.4 / T3.2 / T2.4）。"""
+"""管理控制台 HTTP 适配层：权限快照、仪表盘、审计与数据导出（T0.4 / T2.4 / T3.2 / T6）。"""
 
 from datetime import datetime, time, timedelta
+from urllib.parse import quote
 
 from django.contrib.auth.models import Permission
+from django.core.files.storage import default_storage
+from django.http import FileResponse, HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.common.exceptions import BusinessError
-from apps.console import selectors
+from apps.console import selectors, services
+from apps.console.audit import Actor
 from apps.console.menu import build_menu
-from apps.console.models import AuditLog
+from apps.console.models import AuditLog, ExportJob
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 from apps.console.selectors import get_dashboard_summary
 from apps.console.serializers import (
@@ -21,7 +26,10 @@ from apps.console.serializers import (
     AuditLogDetailSerializer,
     AuditLogListSerializer,
     DashboardSummarySerializer,
+    ExportCreateSerializer,
+    ExportJobSerializer,
 )
+from apps.console.tasks import generate_export_job
 
 
 def _all_permission_codes() -> list[str]:
@@ -194,3 +202,137 @@ class AdminAuditLogDetailView(APIView):
         if log is None:
             raise BusinessError("COMMON_NOT_FOUND", "审计记录不存在", http_status=404)
         return Response(AuditLogDetailSerializer(log).data)
+
+
+def _get_export_job(user, public_id: str) -> ExportJob:
+    """发起人或管理员可见；其他身份统一 404，避免枚举任务。"""
+    job = ExportJob.objects.filter(public_id=public_id).first()
+    if job is None or not services.can_access_job(user, job):
+        raise BusinessError("COMMON_NOT_FOUND", "导出任务不存在", http_status=404)
+    return job
+
+
+class AdminExportListCreateView(generics.GenericAPIView):
+    """GET 我的导出任务；POST 创建导出（同步 CSV 或异步任务）。"""
+
+    permission_classes = [IsConsoleUser, HasConsolePermission]
+    required_perms = {"GET": ("console.export_data",), "POST": ("console.export_data",)}
+    serializer_class = ExportJobSerializer
+    queryset = ExportJob.objects.none()
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "admin_export"
+
+    @extend_schema(
+        summary="我的导出任务",
+        description="仅返回当前操作者发起的任务，按创建时间倒序分页。",
+        parameters=[
+            OpenApiParameter("page", int, description="页码，从 1 开始"),
+            OpenApiParameter("page_size", int, description="每页条数，最大 100"),
+        ],
+        responses={200: ExportJobSerializer(many=True)},
+    )
+    def get(self, request):
+        queryset = ExportJob.objects.filter(operator=request.user)
+        page = self.paginate_queryset(queryset)
+        data = [services.serialize_job(job) for job in page]
+        return self.get_paginated_response(data)
+
+    @extend_schema(
+        summary="创建数据导出",
+        description=(
+            "按当前列表筛选条件导出订单、商品或支付流水；"
+            "不超过同步阈值直接返回 CSV，超过则创建异步任务返回 201。"
+        ),
+        request=ExportCreateSerializer,
+        responses={
+            200: OpenApiResponse(description="同步导出，响应体为带 BOM 的 CSV 文件"),
+            201: ExportJobSerializer,
+            422: OpenApiResponse(description="超过单次导出行数上限"),
+        },
+    )
+    def post(self, request):
+        serializer = ExportCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = services.create_export(
+            user=request.user,
+            actor=Actor.from_request(request),
+            resource_key=serializer.validated_data["resource"],
+            filters=serializer.validated_data.get("filters") or {},
+        )
+
+        if isinstance(result, services.SyncExport):
+            response = HttpResponse(result.content, content_type="text/csv; charset=utf-8")
+            response["Content-Disposition"] = (
+                f"attachment; filename*=UTF-8''{quote(result.filename)}"
+            )
+            response["X-Export-Rows"] = str(result.row_count)
+            return response
+
+        # 先取创建时快照再投递任务，返回值稳定为 PENDING
+        payload = services.serialize_job(result)
+        generate_export_job.delay(result.public_id)
+        return Response(payload, status=201)
+
+
+class AdminExportDetailView(APIView):
+    """GET 导出任务状态：本人或管理员。"""
+
+    permission_classes = [IsConsoleUser, HasConsolePermission]
+    required_perms = {"GET": ("console.export_data",)}
+
+    @extend_schema(
+        summary="导出任务状态",
+        responses={
+            200: ExportJobSerializer,
+            404: OpenApiResponse(description="任务不存在或无权查看"),
+        },
+    )
+    def get(self, request, public_id: str):
+        job = _get_export_job(request.user, public_id)
+        return Response(services.serialize_job(job))
+
+
+class AdminExportDownloadView(APIView):
+    """GET 下载导出文件：FileResponse 不暴露私有目录真实路径。"""
+
+    permission_classes = [IsConsoleUser, HasConsolePermission]
+    required_perms = {"GET": ("console.export_data",)}
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "admin_export"
+
+    @extend_schema(
+        summary="下载导出文件",
+        responses={
+            200: OpenApiResponse(description="CSV 文件流"),
+            404: OpenApiResponse(description="任务不存在或无权下载"),
+            409: OpenApiResponse(description="任务未完成或已失败"),
+            410: OpenApiResponse(description="文件已过期"),
+        },
+    )
+    def get(self, request, public_id: str):
+        job = _get_export_job(request.user, public_id)
+        now = timezone.now()
+
+        if job.status == ExportJob.Status.EXPIRED or job.expires_at <= now:
+            services.expire_export(job)
+            raise BusinessError("CONSOLE_EXPORT_EXPIRED", "导出文件已过期", http_status=410)
+        if job.status == ExportJob.Status.FAILED:
+            raise BusinessError(
+                "CONSOLE_EXPORT_NOT_READY",
+                job.error_message or "导出任务失败，请重新发起",
+                http_status=409,
+            )
+        if job.status in (ExportJob.Status.PENDING, ExportJob.Status.RUNNING):
+            raise BusinessError("CONSOLE_EXPORT_NOT_READY", "导出文件尚未生成", http_status=409)
+        if not job.file_path or not default_storage.exists(job.file_path):
+            services.expire_export(job)
+            raise BusinessError("CONSOLE_EXPORT_EXPIRED", "导出文件已过期", http_status=410)
+
+        resource = services.get_resource(job.resource)
+        filename = services.export_filename(resource, job.created_at)
+        return FileResponse(
+            default_storage.open(job.file_path, "rb"),
+            as_attachment=True,
+            filename=filename,
+            content_type="text/csv",
+        )

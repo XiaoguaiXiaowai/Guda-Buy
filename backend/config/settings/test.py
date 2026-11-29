@@ -28,6 +28,8 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {  # noqa: F405
     "login": "5/min",
     "register": "3/min",
     "email_code": "3/min",
+    # 测试默认放大导出速率；限流用例单独 patch 为低速率
+    "admin_export": "10000/hour",
 }
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

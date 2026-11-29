@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 
 import { fetchAdminPayment, fetchAdminPayments } from '@/api/admin/payments'
 import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminExportPanel from '@/components/admin/AdminExportPanel.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import type { AdminPayment, PaymentChannel, PaymentStatus } from '@/types/payment'
@@ -24,6 +25,13 @@ const filters = reactive({
   page: 1,
   pageSize: 20,
 })
+
+const exportFilters = computed<Record<string, string | undefined>>(() => ({
+  order_no: filters.orderNo.trim() || undefined,
+  payment_no: filters.paymentNo.trim() || undefined,
+  status: filters.status || undefined,
+  channel: filters.channel || undefined,
+}))
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: '待支付',
@@ -103,7 +111,11 @@ onMounted(() => {
 
 <template>
   <section class="admin-page">
-    <AdminPageHeader eyebrow="交易后台" title="支付流水" />
+    <AdminPageHeader eyebrow="交易后台" title="支付流水">
+      <template #actions>
+        <AdminExportPanel resource="payments" :filters="exportFilters" />
+      </template>
+    </AdminPageHeader>
 
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
 
@@ -123,7 +135,12 @@ onMounted(() => {
         @keyup.enter="applyFilters"
       />
       <el-select v-model="filters.status" placeholder="全部状态" clearable @change="applyFilters">
-        <el-option v-for="(label, value) in STATUS_LABEL" :key="value" :label="label" :value="value" />
+        <el-option
+          v-for="(label, value) in STATUS_LABEL"
+          :key="value"
+          :label="label"
+          :value="value"
+        />
       </el-select>
       <el-select v-model="filters.channel" placeholder="全部渠道" clearable @change="applyFilters">
         <el-option

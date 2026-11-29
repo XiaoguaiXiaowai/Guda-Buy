@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -11,6 +11,7 @@ import {
   unpublishProduct,
 } from '@/api/admin/catalog'
 import AdminDataTable from '@/components/admin/AdminDataTable.vue'
+import AdminExportPanel from '@/components/admin/AdminExportPanel.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import AdminPagination from '@/components/admin/AdminPagination.vue'
 import PermissionButton from '@/components/admin/PermissionButton.vue'
@@ -40,6 +41,13 @@ const filters = reactive({
   page: 1,
   pageSize: 10,
 })
+
+const exportFilters = computed<Record<string, string | undefined>>(() => ({
+  status: filters.status || undefined,
+  category: filters.category || undefined,
+  search: filters.search.trim() || undefined,
+  stock: filters.stock || undefined,
+}))
 
 async function load() {
   loading.value = true
@@ -124,6 +132,7 @@ onMounted(async () => {
     <AdminPageHeader eyebrow="商品后台" title="商品管理">
       <template #actions>
         <el-button @click="router.push({ name: 'admin-categories' })">分类管理</el-button>
+        <AdminExportPanel resource="products" :filters="exportFilters" />
         <PermissionButton
           perm="catalog.add_product"
           type="primary"
@@ -199,10 +208,20 @@ onMounted(async () => {
       </el-table-column>
       <el-table-column label="操作" width="210" fixed="right">
         <template #default="{ row }">
-          <PermissionButton perm="catalog.change_product" link type="primary" @click="editProduct(row.public_id)">
+          <PermissionButton
+            perm="catalog.change_product"
+            link
+            type="primary"
+            @click="editProduct(row.public_id)"
+          >
             编辑
           </PermissionButton>
-          <PermissionButton perm="catalog.change_product" link type="primary" @click="toggleSale(row)">
+          <PermissionButton
+            perm="catalog.change_product"
+            link
+            type="primary"
+            @click="toggleSale(row)"
+          >
             {{ row.status === 'ON_SALE' ? '下架' : '上架' }}
           </PermissionButton>
           <PermissionButton perm="catalog.delete_product" link type="danger" @click="remove(row)">

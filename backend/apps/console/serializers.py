@@ -65,3 +65,23 @@ class AuditLogListSerializer(serializers.Serializer):
 class AuditLogDetailSerializer(AuditLogListSerializer):
     changes = serializers.DictField()
     user_agent = serializers.CharField()
+
+
+class ExportCreateSerializer(serializers.Serializer):
+    resource = serializers.ChoiceField(choices=("orders", "products", "payments"))
+    filters = serializers.DictField(required=False, default=dict)
+
+
+class ExportJobSerializer(serializers.Serializer):
+    public_id = serializers.CharField()
+    resource = serializers.CharField()
+    resource_label = serializers.CharField()
+    status = serializers.CharField()
+    status_text = serializers.CharField()
+    row_count = serializers.IntegerField()
+    error_message = serializers.CharField()
+    filters = serializers.DictField()
+    expires_at = serializers.DateTimeField()
+    created_at = serializers.DateTimeField()
+    finished_at = serializers.DateTimeField(allow_null=True)
+    downloadable = serializers.BooleanField()

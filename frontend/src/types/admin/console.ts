@@ -77,3 +77,22 @@ export interface AuditLogQuery {
   page?: number
   page_size?: number
 }
+
+export type ExportResource = 'orders' | 'products' | 'payments'
+
+export type ExportStatus = 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'EXPIRED'
+
+export interface ExportJob {
+  public_id: string
+  resource: ExportResource
+  resource_label: string
+  status: ExportStatus
+  status_text: string
+  row_count: number
+  error_message: string
+  filters: Record<string, string>
+  expires_at: string
+  created_at: string
+  finished_at: string | null
+  downloadable: boolean
+}
