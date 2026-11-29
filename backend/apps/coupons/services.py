@@ -335,6 +335,20 @@ def release_for_order(order) -> None:
     user_coupon.save(update_fields=["status", "order", "used_at", "updated_at"])
 
 
+def restore_for_refund(order) -> None:
+    """退款成功退券：已使用券解除订单绑定；已过期则置 EXPIRED，否则回到 UNUSED。"""
+    user_coupon = UserCoupon.objects.select_for_update().filter(order=order).first()
+    if user_coupon is None or user_coupon.status != UserCoupon.Status.USED:
+        return
+    now = timezone.now()
+    user_coupon.status = (
+        UserCoupon.Status.EXPIRED if user_coupon.expires_at <= now else UserCoupon.Status.UNUSED
+    )
+    user_coupon.order = None
+    user_coupon.used_at = None
+    user_coupon.save(update_fields=["status", "order", "used_at", "updated_at"])
+
+
 # ---------------------------------------------------------------------------
 # 过期处理与到期提醒
 # ---------------------------------------------------------------------------

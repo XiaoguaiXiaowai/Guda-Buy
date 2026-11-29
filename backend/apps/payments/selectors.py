@@ -46,6 +46,12 @@ def admin_payment_queryset(params):
     return queryset.order_by("-created_at", "-id")
 
 
+def get_admin_payment(payment_no: str) -> Payment | None:
+    return (
+        Payment.objects.select_related("order", "order__user").filter(payment_no=payment_no).first()
+    )
+
+
 def admin_payment_brief(payment: Payment) -> dict:
     payload = payment_payload(payment)
     payload.update(

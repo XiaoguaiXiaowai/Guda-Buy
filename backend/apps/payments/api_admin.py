@@ -2,7 +2,10 @@
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from apps.common.exceptions import BusinessError
 from apps.console.permissions import HasConsolePermission, IsConsoleUser
 from apps.payments import selectors
 from apps.payments.models import Payment
@@ -35,3 +38,19 @@ class AdminPaymentListView(generics.GenericAPIView):
         page = self.paginate_queryset(queryset)
         data = [selectors.admin_payment_brief(payment) for payment in page]
         return self.get_paginated_response(data)
+
+
+class AdminPaymentDetailView(APIView):
+    permission_classes = [IsConsoleUser, HasConsolePermission]
+    required_perms = {"GET": ("payments.view_payment",)}
+
+    @extend_schema(
+        summary="后台支付详情",
+        description="返回支付单号、订单号、渠道、金额、状态与时间；不返回签名等敏感凭证。",
+        responses={200: AdminPaymentSerializer},
+    )
+    def get(self, request, payment_no: str):  # noqa: ARG002
+        payment = selectors.get_admin_payment(payment_no)
+        if payment is None:
+            raise BusinessError("PAYMENT_NOT_FOUND", "支付单不存在", http_status=404)
+        return Response(selectors.admin_payment_brief(payment))

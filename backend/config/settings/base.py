@@ -351,6 +351,10 @@ SUPPORT_BATCH_LIMIT = env.int("SUPPORT_BATCH_LIMIT", default=100)
 # 管理控制台（架构文档 12.2）
 CONSOLE_DASHBOARD_CACHE_SECONDS = env.int("CONSOLE_DASHBOARD_CACHE_SECONDS", default=60)
 CONSOLE_AUDIT_RETENTION_DAYS = env.int("CONSOLE_AUDIT_RETENTION_DAYS", default=365)
+# 订单详情中按角色脱敏收货地址：命中角色只返回省市区与 ****，默认对客服脱敏
+CONSOLE_ORDER_ADDRESS_MASKED_ROLES = env.list(
+    "CONSOLE_ORDER_ADDRESS_MASKED_ROLES", default=["support"]
+)
 
 # CMS 内容运营（架构文档 10.9 / 3.6）
 CMS_HOME_CACHE_SECONDS = env.int("CMS_HOME_CACHE_SECONDS", default=300)

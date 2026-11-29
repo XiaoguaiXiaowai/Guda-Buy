@@ -39,6 +39,13 @@ OPEN_CONVERSATION_STATUSES = (
 # 待办定义：只有存在对应页面、且操作者拥有页面权限时才下发
 DASHBOARD_TODO_DEFINITIONS = (
     {
+        "key": "pending_shipment",
+        "title": "待发货订单",
+        "metric": "pending_shipment",
+        "path": "/admin/orders?status=PAID",
+        "permission": "orders.view_all_order",
+    },
+    {
         "key": "pending_reviews",
         "title": "待审核评价",
         "metric": "pending_reviews",

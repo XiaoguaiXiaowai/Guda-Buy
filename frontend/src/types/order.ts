@@ -132,3 +132,39 @@ export interface OrderStatusOption {
   label: string
   value: OrderStatus | ''
 }
+
+export interface AdminOrderUser {
+  public_id: string
+  username: string
+  nickname: string
+  email: string
+}
+
+export interface AdminOrderBrief extends OrderBrief {
+  user: AdminOrderUser
+}
+
+export interface AdminOrderDetail extends OrderDetail {
+  user: AdminOrderUser
+}
+
+export interface AdminOrderQuery {
+  status?: OrderStatus | ''
+  order_no?: string
+  email?: string
+  created_from?: string
+  created_to?: string
+  page?: number
+  page_size?: number
+}
+
+export interface AdminOrderBatchFailure {
+  id: string
+  code: string
+  message: string
+}
+
+export interface AdminOrderBatchResult {
+  succeeded: string[]
+  failed: AdminOrderBatchFailure[]
+}

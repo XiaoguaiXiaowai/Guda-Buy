@@ -1,7 +1,7 @@
 """管理端菜单元数据（架构文档 6.4 / T0.4）。
 
 菜单由后端唯一定义：每项声明 `permission`，无权限节点剔除，空分组不返回。
-菜单只收录已交付页面；订单（C4）、用户与角色（C5）在对应迭代追加。
+菜单只收录已交付页面；用户与角色（C5）在对应迭代追加。
 """
 
 from collections.abc import Iterable
@@ -14,6 +14,22 @@ MENU_TREE: list[dict[str, Any]] = [
         "path": "/admin/dashboard",
         "icon": "Odometer",
         "permission": "console.view_dashboard",
+        "children": [],
+    },
+    {
+        "key": "orders",
+        "title": "订单管理",
+        "path": "/admin/orders",
+        "icon": "List",
+        "permission": "orders.view_all_order",
+        "children": [],
+    },
+    {
+        "key": "payments",
+        "title": "支付流水",
+        "path": "/admin/payments",
+        "icon": "Wallet",
+        "permission": "payments.view_payment",
         "children": [],
     },
     {

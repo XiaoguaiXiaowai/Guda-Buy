@@ -31,6 +31,13 @@ UNFINISHED_STATUSES = (
     Order.Status.SHIPPED,
 )
 
+# 管理端可发起退款的状态：已支付及之后的履约态；演示退款直接流转到 REFUNDED
+REFUNDABLE_STATUSES = (
+    Order.Status.PAID,
+    Order.Status.SHIPPED,
+    Order.Status.COMPLETED,
+)
+
 
 # ---------------------------------------------------------------------------
 # 金额与快照
@@ -467,6 +474,87 @@ def ship_order(order_no: str, tracking_no: str, operator, actor=None) -> Order:
     )
     transaction.on_commit(lambda: notification_services.notify_order_shipped(order))
     return order
+
+
+def _restore_stock(order: Order) -> None:
+    """退款成功：把已扣减的可售库存加回；按 SKU id 升序加锁避免死锁。"""
+    quantities: dict[int, int] = {}
+    for item in order.items.all():
+        quantities[item.sku_id] = quantities.get(item.sku_id, 0) + item.quantity
+    if not quantities:
+        return
+    skus = Sku.objects.select_for_update().filter(id__in=sorted(quantities)).order_by("id")
+    for sku in skus:
+        quantity = quantities[sku.id]
+        restored = sku.stock + quantity
+        if sku.stock_capacity:
+            restored = min(restored, sku.stock_capacity)
+        sku.stock = restored
+        sku.save(update_fields=["stock", "updated_at"])
+    catalog_cache.bump_product_version()
+
+
+@transaction.atomic
+def refund_order(order_no: str, reason: str, operator, actor=None) -> Order:
+    """管理端发起退款：仅已支付及之后的履约态可退，演示渠道直接流转到 REFUNDED。"""
+    order = Order.objects.select_for_update().filter(order_no=order_no, is_deleted=False).first()
+    if order is None:
+        raise BusinessError("ORDER_NOT_FOUND", "订单不存在", http_status=404)
+    if order.status == Order.Status.REFUNDED:
+        raise BusinessError("ORDER_ALREADY_REFUNDED", "订单已退款，请勿重复操作", http_status=409)
+    if order.status == Order.Status.REFUNDING:
+        raise BusinessError("ORDER_REFUNDING", "订单退款处理中，请稍后再试", http_status=409)
+    if order.status not in REFUNDABLE_STATUSES:
+        raise BusinessError("ORDER_STATUS_CONFLICT", "当前订单状态不允许退款", http_status=409)
+
+    reason = (reason or "").strip()
+    if not reason:
+        raise BusinessError("COMMON_VALIDATION_ERROR", "退款原因必填", http_status=400)
+
+    from_status = order.status
+    order.status = Order.Status.REFUNDED
+    order.save(update_fields=["status", "updated_at"])
+    OrderStatusLog.objects.create(
+        order=order,
+        from_status=from_status,
+        to_status=Order.Status.REFUNDED,
+        operator=operator,
+        remark=f"退款：{reason}"[:100],
+    )
+    _restore_stock(order)
+    coupon_services.restore_for_refund(order)
+    audit.record(
+        actor,
+        "orders.order.refund",
+        target=order,
+        target_type="order",
+        target_public_id=order.order_no,
+        before={"status": from_status},
+        after={"status": order.status, "reason": reason},
+        summary=f"退款：{reason}"[:255],
+    )
+    return order
+
+
+def batch_ship_orders(order_nos: list[str], tracking_no: str, operator, actor=None) -> dict:
+    """批量发货：单次受 `ORDER_BATCH_LIMIT` 约束，每条独立事务，允许部分成功。"""
+    limit = settings.ORDER_BATCH_LIMIT
+    if len(order_nos) > limit:
+        raise BusinessError(
+            "ORDER_BATCH_LIMIT_EXCEEDED", f"单次最多批量处理 {limit} 条", http_status=422
+        )
+
+    succeeded: list[str] = []
+    failed: list[dict] = []
+    # 去重且保持提交顺序；重复单号只处理一次，避免同一订单被并发重复发货
+    for order_no in dict.fromkeys(order_nos):
+        try:
+            ship_order(order_no, tracking_no, operator, actor=actor)
+        except BusinessError as exc:
+            failed.append({"id": order_no, "code": exc.code, "message": exc.message})
+        else:
+            succeeded.append(order_no)
+    return {"succeeded": succeeded, "failed": failed}
 
 
 def _increase_sales(order: Order) -> None:

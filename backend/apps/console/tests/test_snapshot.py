@@ -35,6 +35,8 @@ def test_operator_snapshot_contains_permissions_and_menus(client, operator):
     assert "catalog.view_product" in body["permissions"]
     assert [menu["key"] for menu in body["menus"]] == [
         "dashboard",
+        "orders",
+        "payments",
         "catalog",
         "cms",
         "coupons",

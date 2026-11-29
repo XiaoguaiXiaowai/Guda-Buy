@@ -161,6 +161,24 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '仪表盘', permission: 'console.view_dashboard' },
       },
       {
+        path: 'orders',
+        name: 'admin-orders',
+        component: () => import('@/views/admin/AdminOrderListView.vue'),
+        meta: { title: '订单管理', permission: 'orders.view_all_order' },
+      },
+      {
+        path: 'orders/:orderNo',
+        name: 'admin-order-detail',
+        component: () => import('@/views/admin/AdminOrderDetailView.vue'),
+        meta: { title: '订单详情', permission: 'orders.view_all_order' },
+      },
+      {
+        path: 'payments',
+        name: 'admin-payments',
+        component: () => import('@/views/admin/AdminPaymentListView.vue'),
+        meta: { title: '支付流水', permission: 'payments.view_payment' },
+      },
+      {
         path: 'categories',
         name: 'admin-categories',
         component: () => import('@/views/admin/AdminCategoryView.vue'),

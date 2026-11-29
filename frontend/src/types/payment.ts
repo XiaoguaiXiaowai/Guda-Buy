@@ -35,3 +35,28 @@ export interface PaymentCallbackResult {
   order_status_text: string
   paid_at: string | null
 }
+
+export interface AdminPayment {
+  payment_no: string
+  order_no: string
+  channel: PaymentChannel
+  channel_text: string
+  amount: string
+  status: PaymentStatus
+  status_text: string
+  transaction_ref: string
+  paid_at: string | null
+  created_at: string
+  order_status: string
+  order_status_text: string
+  username: string
+}
+
+export interface AdminPaymentQuery {
+  order_no?: string
+  payment_no?: string
+  status?: PaymentStatus | ''
+  channel?: PaymentChannel | ''
+  page?: number
+  page_size?: number
+}

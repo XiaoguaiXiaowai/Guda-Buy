@@ -14,7 +14,15 @@ def keys(nodes):
 def test_operator_menu_excludes_audit_and_user_sections(operator):
     menus = build_menu(operator)
 
-    assert keys(menus) == ["dashboard", "catalog", "cms", "coupons", "reviews"]
+    assert keys(menus) == [
+        "dashboard",
+        "orders",
+        "payments",
+        "catalog",
+        "cms",
+        "coupons",
+        "reviews",
+    ]
     catalog = next(node for node in menus if node["key"] == "catalog")
     assert keys(catalog["children"]) == ["products", "categories"]
 
@@ -22,7 +30,7 @@ def test_operator_menu_excludes_audit_and_user_sections(operator):
 def test_support_menu_only_contains_permitted_sections(support):
     menus = build_menu(support)
 
-    assert keys(menus) == ["dashboard", "support"]
+    assert keys(menus) == ["dashboard", "orders", "support"]
 
 
 def test_superuser_sees_full_menu(admin_user):
@@ -30,6 +38,8 @@ def test_superuser_sees_full_menu(admin_user):
 
     assert keys(menus) == [
         "dashboard",
+        "orders",
+        "payments",
         "catalog",
         "cms",
         "coupons",

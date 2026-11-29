@@ -213,6 +213,7 @@ def operator_user(db):
     group.permissions.add(
         Permission.objects.get(codename="view_all_order"),
         Permission.objects.get(codename="ship_order"),
+        Permission.objects.get(codename="refund_order"),
     )
     user.groups.add(group)
     return user

@@ -2,8 +2,11 @@
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.db.models import Count, Sum
+from django.utils.dateparse import parse_date
 
+from apps.common.crypto import mask_phone
 from apps.coupons import selectors as coupon_selectors
 from apps.orders.models import Order
 from apps.payments.models import Payment
@@ -71,6 +74,18 @@ def order_queryset(*, user=None, params):
     if order_no:
         queryset = queryset.filter(order_no__icontains=order_no)
 
+    email = (params.get("email") or "").strip()[:254]
+    if email:
+        queryset = queryset.filter(user__email__icontains=email)
+
+    created_from = parse_date((params.get("created_from") or "").strip())
+    if created_from is not None:
+        queryset = queryset.filter(created_at__date__gte=created_from)
+
+    created_to = parse_date((params.get("created_to") or "").strip())
+    if created_to is not None:
+        queryset = queryset.filter(created_at__date__lte=created_to)
+
     return queryset.order_by("-created_at", "-id")
 
 
@@ -124,6 +139,32 @@ def order_summary(user) -> dict:
         },
         "paid_amount": _money(paid_amount),
     }
+
+
+def _address_masked(user) -> bool:
+    """按 `CONSOLE_ORDER_ADDRESS_MASKED_ROLES` 判定是否需要对当前操作者脱敏。"""
+    if user is None or user.is_superuser:
+        return False
+    masked_roles = set(getattr(settings, "CONSOLE_ORDER_ADDRESS_MASKED_ROLES", ["support"]))
+    if not masked_roles:
+        return False
+    roles = set(user.groups.values_list("name", flat=True))
+    return bool(roles & masked_roles)
+
+
+def admin_order_address(order: Order, user) -> dict:
+    """管理端收货信息：命中脱敏角色时手机号掩码、详细门牌置为 ****。"""
+    snapshot = dict(order.address_snapshot or {})
+    if _address_masked(user):
+        snapshot["phone"] = mask_phone(snapshot.get("phone", ""))
+        snapshot["detail"] = "****"
+    return snapshot
+
+
+def admin_order_detail(order: Order, user) -> dict:
+    payload = order_detail(order, include_user=True)
+    payload["address"] = admin_order_address(order, user)
+    return payload
 
 
 def order_detail(order: Order, *, include_user: bool = False) -> dict:
