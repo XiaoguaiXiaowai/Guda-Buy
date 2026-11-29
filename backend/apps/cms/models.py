@@ -73,6 +73,7 @@ class CmsPage(BaseModel):
         verbose_name_plural = "CMS 页面"
         ordering = ["sort_weight", "-published_at", "-id"]
         permissions = [
+            ("view_page", "可查看内容页面"),
             ("change_page", "可维护内容页面"),
             ("publish_page", "可发布或下线内容页面"),
         ]
@@ -130,6 +131,7 @@ class CmsBanner(BaseModel):
         db_table = "cms_banners"
         verbose_name = "CMS 轮播位"
         verbose_name_plural = "CMS 轮播位"
+        permissions = [("change_banner", "可维护轮播位")]
         ordering = ["-sort_weight", "id"]
         indexes = [
             models.Index(fields=["status", "position"], name="idx_cms_banners_position"),
@@ -160,6 +162,7 @@ class CmsAnnouncement(BaseModel):
         db_table = "cms_announcements"
         verbose_name = "CMS 公告"
         verbose_name_plural = "CMS 公告"
+        permissions = [("change_announcement", "可维护公告")]
         ordering = ["-published_at", "-id"]
         indexes = [
             models.Index(fields=["status", "published_at"], name="idx_cms_announcements_status"),

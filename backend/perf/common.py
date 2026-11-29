@@ -82,7 +82,5 @@ class ApiUser(HttpUser):
         product = next((item for item in items if "E2E" in item["name"]), None)
         if product is None:
             return None
-        detail = self.client.get(
-            f"/api/v1/products/{product['public_id']}/", name="/products/:id/"
-        )
+        detail = self.client.get(f"/api/v1/products/{product['public_id']}/", name="/products/:id/")
         return detail.json() if detail.status_code == 200 else None

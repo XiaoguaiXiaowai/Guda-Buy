@@ -1,7 +1,15 @@
+import { defineComponent, h } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, RouterView } from 'vue-router'
 
+import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
+
+/** 管理端父级占位：布局由 App.vue 按 meta.layout 切换，这里只负责渲染子路由。 */
+const AdminShell = defineComponent({
+  name: 'AdminShell',
+  setup: () => () => h(RouterView),
+})
 
 const routes: RouteRecordRaw[] = [
   {
@@ -142,55 +150,75 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/admin',
-    redirect: '/admin/products',
-  },
-  {
-    path: '/admin/categories',
-    name: 'admin-categories',
-    component: () => import('@/views/admin/AdminCategoryView.vue'),
-    meta: { title: '分类管理', requiresAuth: true, requiresCatalogAdmin: true },
-  },
-  {
-    path: '/admin/products',
-    name: 'admin-products',
-    component: () => import('@/views/admin/AdminProductListView.vue'),
-    meta: { title: '商品管理', requiresAuth: true, requiresCatalogAdmin: true },
-  },
-  {
-    path: '/admin/products/new',
-    name: 'admin-product-create',
-    component: () => import('@/views/admin/AdminProductEditView.vue'),
-    meta: { title: '新建商品', requiresAuth: true, requiresCatalogAdmin: true },
-  },
-  {
-    path: '/admin/products/:publicId/edit',
-    name: 'admin-product-edit',
-    component: () => import('@/views/admin/AdminProductEditView.vue'),
-    meta: { title: '编辑商品', requiresAuth: true, requiresCatalogAdmin: true },
-  },
-  {
-    path: '/admin/cms',
-    name: 'admin-cms',
-    component: () => import('@/views/admin/AdminCmsView.vue'),
-    meta: { title: '内容运营', requiresAuth: true, requiresCmsAdmin: true },
-  },
-  {
-    path: '/admin/coupons',
-    name: 'admin-coupons',
-    component: () => import('@/views/admin/AdminCouponView.vue'),
-    meta: { title: '优惠券管理', requiresAuth: true, requiresCatalogAdmin: true },
-  },
-  {
-    path: '/admin/reviews',
-    name: 'admin-reviews',
-    component: () => import('@/views/admin/AdminReviewView.vue'),
-    meta: { title: '评价审核', requiresAuth: true, requiresCatalogAdmin: true },
-  },
-  {
-    path: '/admin/support',
-    name: 'admin-support',
-    component: () => import('@/views/admin/AdminSupportView.vue'),
-    meta: { title: '客服工作台', requiresAuth: true, requiresSupportStaff: true },
+    component: AdminShell,
+    redirect: '/admin/dashboard',
+    meta: { requiresAuth: true, layout: 'admin', console: true },
+    children: [
+      {
+        path: 'dashboard',
+        name: 'admin-dashboard',
+        component: () => import('@/views/admin/AdminDashboardView.vue'),
+        meta: { title: '仪表盘', permission: 'console.view_dashboard' },
+      },
+      {
+        path: 'categories',
+        name: 'admin-categories',
+        component: () => import('@/views/admin/AdminCategoryView.vue'),
+        meta: { title: '分类管理', permission: 'catalog.view_category' },
+      },
+      {
+        path: 'products',
+        name: 'admin-products',
+        component: () => import('@/views/admin/AdminProductListView.vue'),
+        meta: { title: '商品管理', permission: 'catalog.view_product' },
+      },
+      {
+        path: 'products/new',
+        name: 'admin-product-create',
+        component: () => import('@/views/admin/AdminProductEditView.vue'),
+        meta: { title: '新建商品', permission: 'catalog.add_product' },
+      },
+      {
+        path: 'products/:publicId/edit',
+        name: 'admin-product-edit',
+        component: () => import('@/views/admin/AdminProductEditView.vue'),
+        meta: { title: '编辑商品', permission: 'catalog.change_product' },
+      },
+      {
+        path: 'cms',
+        name: 'admin-cms',
+        component: () => import('@/views/admin/AdminCmsView.vue'),
+        meta: { title: '内容运营', permission: 'cms.view_page' },
+      },
+      {
+        path: 'coupons',
+        name: 'admin-coupons',
+        component: () => import('@/views/admin/AdminCouponView.vue'),
+        meta: { title: '优惠券管理', permission: 'coupons.view_coupon' },
+      },
+      {
+        path: 'reviews',
+        name: 'admin-reviews',
+        component: () => import('@/views/admin/AdminReviewView.vue'),
+        meta: { title: '评价审核', permission: 'reviews.view_review' },
+      },
+      {
+        path: 'support',
+        name: 'admin-support',
+        component: () => import('@/views/admin/AdminSupportView.vue'),
+        meta: { title: '客服工作台', permission: 'support.view_conversation' },
+      },
+      {
+        path: '403',
+        name: 'admin-forbidden',
+        component: () => import('@/views/admin/AdminForbiddenView.vue'),
+        meta: { title: '无访问权限' },
+      },
+      {
+        path: ':pathMatch(.*)*',
+        redirect: '/admin/dashboard',
+      },
+    ],
   },
   {
     path: '/:pathMatch(.*)*',
@@ -217,15 +245,28 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.guestOnly && auth.isAuthenticated) {
-    return { name: 'user-profile' }
+    const roles = auth.user?.roles ?? []
+    const isConsoleRole = roles.some((role) => ['admin', 'operator', 'support'].includes(role))
+    return isConsoleRole ? { name: 'admin-dashboard' } : { name: 'user-profile' }
   }
 
-  if ((to.meta.requiresCatalogAdmin || to.meta.requiresCmsAdmin) && !auth.isCatalogStaff) {
-    return { name: 'home' }
-  }
-
-  if (to.meta.requiresSupportStaff && !auth.isSupportStaff) {
-    return { name: 'home' }
+  if (to.meta.layout === 'admin') {
+    if (to.name === 'admin-forbidden') {
+      return true
+    }
+    const admin = useAdminStore()
+    try {
+      await admin.ensureSnapshot()
+    } catch {
+      return { name: 'admin-forbidden' }
+    }
+    if (!admin.isConsoleUser) {
+      return { name: 'admin-forbidden' }
+    }
+    const permission = typeof to.meta.permission === 'string' ? to.meta.permission : undefined
+    if (permission && !admin.can(permission)) {
+      return { name: 'admin-forbidden' }
+    }
   }
 
   return true

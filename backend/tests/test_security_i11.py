@@ -235,8 +235,7 @@ def test_horizontal_address_update_blocked(auth_client, other_client, address):
         == 404
     )
     assert (
-        other_client.delete(f"/api/v1/users/me/addresses/{address.public_id}/").status_code
-        == 404
+        other_client.delete(f"/api/v1/users/me/addresses/{address.public_id}/").status_code == 404
     )
     address.refresh_from_db()
     assert address.receiver_name == "张三"
@@ -250,24 +249,34 @@ def test_horizontal_conversation_blocked(auth_client, other_client, order):
     assert created.status_code == 201
     conversation_id = created.json()["public_id"]
 
-    assert other_client.get(
-        f"/api/v1/support/conversations/{conversation_id}/messages/"
-    ).status_code == 404
+    assert (
+        other_client.get(f"/api/v1/support/conversations/{conversation_id}/messages/").status_code
+        == 404
+    )
 
 
 def test_member_cannot_use_admin_endpoints(auth_client, order, review, sku):
     assert auth_client.get("/api/v1/admin/orders/").status_code == 403
-    assert auth_client.post(
-        f"/api/v1/admin/orders/{order.order_no}/ship/", {"tracking_no": "SF1"}, format="json"
-    ).status_code == 403
+    assert (
+        auth_client.post(
+            f"/api/v1/admin/orders/{order.order_no}/ship/", {"tracking_no": "SF1"}, format="json"
+        ).status_code
+        == 403
+    )
     assert auth_client.get("/api/v1/admin/reviews/").status_code == 403
-    assert auth_client.post(
-        f"/api/v1/admin/reviews/{review.public_id}/approve/", {}, format="json"
-    ).status_code == 403
+    assert (
+        auth_client.post(
+            f"/api/v1/admin/reviews/{review.public_id}/approve/", {}, format="json"
+        ).status_code
+        == 403
+    )
     assert auth_client.get("/api/v1/admin/support/conversations/").status_code == 403
-    assert auth_client.post(
-        f"/api/v1/admin/skus/{sku.public_id}/stock/", {}, format="json"
-    ).status_code == 403
+    assert (
+        auth_client.post(
+            f"/api/v1/admin/skus/{sku.public_id}/stock/", {}, format="json"
+        ).status_code
+        == 403
+    )
 
 
 def test_invalid_and_tampered_token_rejected(buyer, client):

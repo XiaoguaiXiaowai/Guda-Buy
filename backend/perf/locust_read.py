@@ -1,8 +1,7 @@
 """读接口压测：50 并发读取商品列表/详情/评价/分类。"""
 
-from locust import between, task
-
 from common import ApiUser
+from locust import between, task
 
 
 class ReadUser(ApiUser):

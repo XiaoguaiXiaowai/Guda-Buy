@@ -47,6 +47,7 @@ class SupportConversation(BaseModel):
         verbose_name_plural = "客服会话"
         ordering = ["-last_message_at", "-id"]
         permissions = [
+            ("view_conversation", "可查看客服会话"),
             ("reply_conversation", "可回复客服会话"),
             ("assign_conversation", "可接管客服会话"),
         ]

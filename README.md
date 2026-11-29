@@ -2,7 +2,7 @@
 
 GUDA 商城演示项目。技术栈：Django 5.2 + DRF + MariaDB + Redis + Celery；Vue 3 + Vite + TypeScript + Pinia + Element Plus。
 
-当前进度：迭代 I11 上线加固已完成验收（有条件通过，2026-11-23，待人工复核），I1～I10 均已关闭。上线前待生产联调探活告警，并复核 Nginx/Systemd 发布与媒体恢复。详见 `docs/交接文档-I11验收与上线评审.md`。
+当前进度：迭代 I11 上线加固已完成验收（有条件通过，2026-11-23，待人工复核），I1～I10 均已关闭。管理后台迭代 C0（控制台基座与权限快照）已复核关闭（AI 代复核，2026-11-29），发布时补做 `nginx -t` 与预发 IP 白名单验证。上线前待生产联调探活告警，并复核 Nginx/Systemd 发布与媒体恢复。详见 `docs/交接文档-I11验收与上线评审.md` 与 `docs/管理后台迭代计划.md`。
 
 I1 已交付：
 
@@ -117,6 +117,9 @@ SMOKE_BASE_URL=http://127.0.0.1:8000 \
 | `GET /api/schema/` | OpenAPI 3.0 契约 |
 | `GET /api/docs/` | Swagger UI |
 | `GET /api/v1/` | API 版本信息 |
+| `/admin/**` | 自建管理后台 SPA（`AdminLayout`），刷新子路由回落 `index.html` |
+| `/django-admin/` | Django Admin 应急入口，仅超管且受 Nginx IP 白名单限制 |
+| `/api/v1/admin/me/` | 管理端权限快照与菜单（登录 + 管理端身份） |
 
 统一错误响应结构：
 

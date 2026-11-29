@@ -32,7 +32,10 @@ async function submit() {
   submitting.value = true
   try {
     await auth.login({ account: form.account.trim(), password: form.password })
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/user/profile'
+    const roles = auth.user?.roles ?? []
+    const isConsoleRole = roles.some((role) => ['admin', 'operator', 'support'].includes(role))
+    const fallback = isConsoleRole ? '/admin/dashboard' : '/user/profile'
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : fallback
     await router.replace(redirect)
   } finally {
     submitting.value = false

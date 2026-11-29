@@ -9,7 +9,8 @@ from apps.common.views import HealthCheckView, api_root
 
 urlpatterns = [
     path("healthz/", HealthCheckView.as_view(), name="healthz"),
-    path("admin/", admin.site.urls),
+    # Django Admin 降级为超管应急入口，路径迁出 /admin/（架构文档 4.1）
+    path("django-admin/", admin.site.urls),
 ]
 
 # OpenAPI 契约与文档（生产环境仅内网/登录后开放，由 Nginx 侧限制）
@@ -21,6 +22,7 @@ urlpatterns += [
         name="swagger-ui",
     ),
     path("api/v1/", api_root, name="api-root"),
+    path("api/v1/", include("apps.console.urls")),
     path("api/v1/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.catalog.urls")),
     path("api/v1/", include("apps.cms.urls")),

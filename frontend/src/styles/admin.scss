@@ -1,0 +1,156 @@
+/* 管理端样式基线：仅在 .admin-layout / .admin-page 作用域内生效，避免影响商城前台。 */
+
+.admin-layout {
+  --el-color-primary: #1f6feb;
+  --el-color-primary-light-3: #5c95f0;
+  --el-color-primary-light-5: #8fb6f5;
+  --el-color-primary-light-7: #c2d7f9;
+  --el-color-primary-light-8: #d9e5fb;
+  --el-color-primary-light-9: #edf3fe;
+  --el-color-primary-dark-2: #1759bc;
+  --el-border-radius-base: 8px;
+  --admin-aside-width: 232px;
+  --admin-aside-collapsed-width: 64px;
+  --admin-header-height: 60px;
+  --admin-surface: #ffffff;
+  --admin-bg: #f5f7fa;
+  --admin-border: #e5e7eb;
+  --admin-text-muted: #6b7280;
+}
+
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  &__header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  &__eyebrow {
+    color: var(--admin-text-muted);
+    font-size: 12px;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    font-size: 26px;
+  }
+
+  &__desc {
+    margin-top: 6px;
+    color: var(--admin-text-muted);
+    font-size: 13px;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  &__search {
+    width: 220px;
+  }
+
+  &__pagination {
+    margin-top: 18px;
+    justify-content: flex-end;
+  }
+
+  &__muted {
+    color: var(--admin-text-muted);
+    font-size: 12px;
+  }
+}
+
+.admin-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--guda-radius, 12px);
+
+  &__fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+}
+
+.admin-table {
+  border-radius: var(--guda-radius, 12px);
+  overflow: hidden;
+}
+
+.admin-pagination {
+  justify-content: flex-end;
+}
+
+.admin-drawer__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-uploader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &__preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    img {
+      width: 96px;
+      height: 96px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--admin-border);
+    }
+  }
+}
+
+.admin-empty {
+  padding: 24px 0;
+}
+
+@media (max-width: 767px) {
+  .admin-page__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-toolbar {
+    flex-direction: column;
+  }
+
+  .admin-toolbar__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

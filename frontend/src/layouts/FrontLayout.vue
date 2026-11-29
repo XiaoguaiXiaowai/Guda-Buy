@@ -2,18 +2,21 @@
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 
+import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useNotificationStore } from '@/stores/notification'
 
 const router = useRouter()
 const auth = useAuthStore()
+const admin = useAdminStore()
 const cart = useCartStore()
 const notifications = useNotificationStore()
 
 async function handleAccountCommand(command: string) {
   if (command === 'logout') {
     await auth.logout()
+    admin.reset()
     cart.reset()
     notifications.reset()
     notifications.stopPolling()

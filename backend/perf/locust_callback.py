@@ -2,9 +2,8 @@
 
 import uuid
 
-from locust import between, task
-
 from common import ApiUser
+from locust import between, task
 
 
 class CallbackUser(ApiUser):
