@@ -97,6 +97,22 @@ MENU_TREE: list[dict[str, Any]] = [
         "permission": "console.view_auditlog",
         "children": [],
     },
+    {
+        "key": "users",
+        "title": "用户管理",
+        "path": "/admin/users",
+        "icon": "User",
+        "permission": "accounts.view_user",
+        "children": [],
+    },
+    {
+        "key": "roles",
+        "title": "角色权限",
+        "path": "/admin/roles",
+        "icon": "Key",
+        "permission": "accounts.change_user_role",
+        "children": [],
+    },
 ]
 
 

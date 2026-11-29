@@ -7,7 +7,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.cache import caches
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -20,8 +20,11 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts import selectors
 from apps.accounts.models import Address
 from apps.common.exceptions import BusinessError
+from apps.console import audit
+from apps.console.permissions import CONSOLE_PERMISSION_DOMAINS, CONSOLE_ROLES
 
 logger = logging.getLogger("guda.accounts")
 User = get_user_model()
@@ -247,13 +250,8 @@ def _reset_key(token: str) -> str:
     return f"auth:pwd_reset:{hashlib.sha256(token.encode()).hexdigest()}"
 
 
-def request_password_reset(email: str) -> None:
-    """无论邮箱是否存在都返回成功，避免账号枚举。"""
-    email = email.strip().lower()
-    user = User.objects.filter(email=email, is_deleted=False, is_active=True).first()
-    if user is None:
-        return
-
+def _send_reset_link(user) -> None:
+    """生成一次性重置令牌并发送邮件，供找回密码与管理端触发共用。"""
     token = secrets.token_urlsafe(32)
     cache.set(_reset_key(token), user.pk, timeout=settings.AUTH_PASSWORD_RESET_TTL_SECONDS)
     link = f"{settings.APP_SITE_URL.rstrip('/')}/reset-password?token={token}"
@@ -261,9 +259,18 @@ def request_password_reset(email: str) -> None:
         subject="GUDA 商城密码重置",
         message=f"请在 30 分钟内访问以下链接重置密码（仅可使用一次）：\n{link}",
         from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[email],
+        recipient_list=[user.email],
         fail_silently=False,
     )
+
+
+def request_password_reset(email: str) -> None:
+    """无论邮箱是否存在都返回成功，避免账号枚举。"""
+    email = email.strip().lower()
+    user = User.objects.filter(email=email, is_deleted=False, is_active=True).first()
+    if user is None:
+        return
+    _send_reset_link(user)
 
 
 def confirm_password_reset(token: str, new_password: str) -> None:
@@ -442,3 +449,165 @@ def delete_address(user, public_id: str) -> None:
             if fallback is not None:
                 fallback.is_default = True
                 fallback.save(update_fields=["is_default", "updated_at"])
+
+
+# ---------------------------------------------------------------------------
+# 管理端用户与角色（C5）
+# ---------------------------------------------------------------------------
+def _get_admin_user_for_update(public_id: str):
+    target = User.objects.select_for_update().filter(public_id=public_id, is_deleted=False).first()
+    if target is None:
+        raise BusinessError("ACCOUNTS_USER_NOT_FOUND", "用户不存在", http_status=404)
+    return target
+
+
+def _ensure_can_operate_superuser(target, operator) -> None:
+    if target.is_superuser and not operator.is_superuser:
+        raise BusinessError(
+            "ACCOUNTS_SUPERUSER_REQUIRED",
+            "仅超级管理员可操作超级管理员账号",
+            http_status=403,
+        )
+
+
+def set_user_status(public_id: str, *, is_active: bool, operator, actor=None):
+    """启用/停用账号：禁止自我停用；停用后撤销全部 refresh 令牌立即生效。"""
+    with transaction.atomic():
+        target = _get_admin_user_for_update(public_id)
+        if target.pk == operator.pk and not is_active:
+            raise BusinessError(
+                "ACCOUNTS_SELF_DISABLE_FORBIDDEN", "不能停用自己的账号", http_status=422
+            )
+        _ensure_can_operate_superuser(target, operator)
+
+        before = {"is_active": target.is_active}
+        if target.is_active != is_active:
+            target.is_active = is_active
+            target.save(update_fields=["is_active", "updated_at"])
+            if not is_active:
+                revoke_all_refresh_tokens(target)
+        audit.record(
+            actor,
+            "accounts.user.status",
+            target=target,
+            target_type="user",
+            before=before,
+            after={"is_active": target.is_active},
+            summary="启用账号" if is_active else "停用账号",
+        )
+    return target
+
+
+def admin_send_password_reset(public_id: str, *, operator, actor=None):
+    """管理端触发重置密码：复用既有邮件流程，不返回临时密码。"""
+    with transaction.atomic():
+        target = _get_admin_user_for_update(public_id)
+        _ensure_can_operate_superuser(target, operator)
+        _send_reset_link(target)
+        audit.record(
+            actor,
+            "accounts.user.password_reset",
+            target=target,
+            target_type="user",
+            summary="管理员触发重置密码邮件",
+        )
+    return target
+
+
+def _validate_roles(role_names) -> list[str]:
+    cleaned = sorted({(name or "").strip() for name in role_names if (name or "").strip()})
+    existing = set(Group.objects.filter(name__in=cleaned).values_list("name", flat=True))
+    invalid = [name for name in cleaned if name not in existing]
+    if invalid:
+        raise BusinessError(
+            "COMMON_VALIDATION_ERROR", f"角色不存在：{', '.join(invalid)}", http_status=400
+        )
+    return cleaned
+
+
+def set_user_roles(public_id: str, role_names, *, operator, actor=None):
+    """设置用户角色组：禁止自我降级、禁止移除最后一个管理员，仅超管可动 admin。"""
+    desired = set(_validate_roles(role_names))
+    with transaction.atomic():
+        target = _get_admin_user_for_update(public_id)
+        current = set(target.groups.values_list("name", flat=True))
+        # 自我保护优先于超管校验，确保“移除自己 admin 角色”返回 422 而不是 403
+        if target.pk == operator.pk and "admin" in current and "admin" not in desired:
+            raise BusinessError(
+                "ACCOUNTS_SELF_DEMOTION_FORBIDDEN", "不能移除自己的管理员角色", http_status=422
+            )
+        admin_changed = ("admin" in current) != ("admin" in desired)
+        if admin_changed and not operator.is_superuser:
+            raise BusinessError(
+                "ACCOUNTS_SUPERUSER_REQUIRED",
+                "仅超级管理员可授予或移除管理员角色",
+                http_status=403,
+            )
+        if "admin" in current and "admin" not in desired:
+            if selectors.active_admin_count(exclude_pk=target.pk) == 0:
+                raise BusinessError(
+                    "ACCOUNTS_LAST_ADMIN_FORBIDDEN",
+                    "系统必须保留至少一个可用管理员",
+                    http_status=409,
+                )
+
+        target.groups.set(Group.objects.filter(name__in=desired))
+        audit.record(
+            actor,
+            "accounts.user.roles",
+            target=target,
+            target_type="user",
+            before={"roles": sorted(current)},
+            after={"roles": sorted(desired)},
+            summary="调整用户角色",
+        )
+    return target
+
+
+def update_role_permissions(role_name: str, permission_codes, *, operator, actor=None):
+    """调整角色权限点：仅可编辑管理端三种角色，admin 角色仅超管可改。"""
+    role = (role_name or "").strip()
+    if role not in CONSOLE_ROLES:
+        raise BusinessError("COMMON_NOT_FOUND", "角色不存在或不可编辑", http_status=404)
+    if role == "admin" and not operator.is_superuser:
+        raise BusinessError(
+            "ACCOUNTS_SUPERUSER_REQUIRED",
+            "仅超级管理员可调整管理员角色权限",
+            http_status=403,
+        )
+
+    codes = sorted({(code or "").strip() for code in permission_codes if (code or "").strip()})
+    resolved: list[Permission] = []
+    unknown: list[str] = []
+    for code in codes:
+        app_label, _, codename = code.partition(".")
+        permission = None
+        if codename and app_label in CONSOLE_PERMISSION_DOMAINS:
+            permission = Permission.objects.filter(
+                content_type__app_label=app_label, codename=codename
+            ).first()
+        if permission is None:
+            unknown.append(code)
+        else:
+            resolved.append(permission)
+    if unknown:
+        raise BusinessError(
+            "COMMON_VALIDATION_ERROR", f"权限点不存在：{', '.join(unknown)}", http_status=400
+        )
+
+    with transaction.atomic():
+        group = Group.objects.select_for_update().filter(name=role).first()
+        if group is None:
+            raise BusinessError("COMMON_NOT_FOUND", "角色不存在或不可编辑", http_status=404)
+        before = {"permissions": selectors.role_permission_codes(group)}
+        group.permissions.set(resolved)
+        audit.record(
+            actor,
+            "accounts.role.permissions",
+            target_type="role",
+            target_public_id=role,
+            before=before,
+            after={"permissions": codes},
+            summary=f"调整角色 {role} 权限点",
+        )
+    return group

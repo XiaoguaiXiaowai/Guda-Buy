@@ -41,3 +41,12 @@ def mask_phone(phone: str) -> str:
     if not phone or len(phone) < 7:
         return phone
     return f"{phone[:3]}****{phone[-4:]}"
+
+
+def mask_email(email: str) -> str:
+    """管理端展示脱敏：ab***@example.com。"""
+    local, separator, domain = (email or "").partition("@")
+    if not separator:
+        return email
+    prefix = local[:2] if len(local) > 2 else local[:1]
+    return f"{prefix}***@{domain}"

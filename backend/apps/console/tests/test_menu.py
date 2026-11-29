@@ -30,7 +30,8 @@ def test_operator_menu_excludes_audit_and_user_sections(operator):
 def test_support_menu_only_contains_permitted_sections(support):
     menus = build_menu(support)
 
-    assert keys(menus) == ["dashboard", "orders", "support"]
+    # C5 起客服具备 accounts.view_user，可见用户管理（只读）
+    assert keys(menus) == ["dashboard", "orders", "support", "users"]
 
 
 def test_superuser_sees_full_menu(admin_user):
@@ -46,6 +47,8 @@ def test_superuser_sees_full_menu(admin_user):
         "reviews",
         "support",
         "audit-logs",
+        "users",
+        "roles",
     ]
 
 

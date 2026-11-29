@@ -233,6 +233,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '审计日志', permission: 'console.view_auditlog' },
       },
       {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/views/admin/AdminUserListView.vue'),
+        meta: { title: '用户管理', permission: 'accounts.view_user' },
+      },
+      {
+        path: 'roles',
+        name: 'admin-roles',
+        component: () => import('@/views/admin/AdminRoleView.vue'),
+        meta: { title: '角色权限', permission: 'accounts.change_user_role' },
+      },
+      {
         path: '403',
         name: 'admin-forbidden',
         component: () => import('@/views/admin/AdminForbiddenView.vue'),

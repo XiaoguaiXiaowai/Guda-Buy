@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.accounts import api
+from apps.accounts.urls_admin import urlpatterns as admin_urlpatterns
 
 app_name = "accounts"
 
@@ -32,3 +33,5 @@ urlpatterns = [
         name="address-default",
     ),
 ]
+
+urlpatterns += admin_urlpatterns
