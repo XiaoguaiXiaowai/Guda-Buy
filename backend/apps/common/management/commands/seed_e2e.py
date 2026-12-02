@@ -42,6 +42,18 @@ class Command(BaseCommand):
             if group is not None:
                 user.groups.add(group)
 
+        # 管理端 E2E 需要超管查看审计与角色页面（仅测试库）
+        admin, _ = User.objects.get_or_create(
+            username="e2e_admin",
+            defaults={"email": "e2e_admin@guda.test", "nickname": "管理员小E"},
+        )
+        admin.email = "e2e_admin@guda.test"
+        admin.nickname = "管理员小E"
+        admin.is_staff = True
+        admin.is_superuser = True
+        admin.set_password(E2E_PASSWORD)
+        admin.save()
+
         for index in range(1, E2E_PERF_COUNT + 1):
             username = f"e2e_perf{index:02d}"
             user, _ = User.objects.get_or_create(

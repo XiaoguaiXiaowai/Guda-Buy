@@ -110,3 +110,40 @@ groups:
         annotations:
           summary: "5 分钟内 5xx 超过 50 次"
           description: "检查数据库连接、Redis 与最近发布记录；结合 request_id 定位具体接口。"
+
+  # 管理端专项（迭代 C7 / 架构文档 10.3）。
+  # 指标由 `python manage.py console_metrics --textfile <路径>` 写入，
+  # 由 node_exporter 的 textfile collector 采集；需配置 PROM_TEXTFILE_DIR。
+  - name: guda-admin
+    rules:
+      - alert: GudaAdmin5xxRateHigh
+        expr: |
+          sum(rate(nginx_http_requests_total{job="guda-nginx",uri=~"/api/v1/admin/.*",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(nginx_http_requests_total{job="guda-nginx",uri=~"/api/v1/admin/.*"}[5m])), 0.001)
+          > 0.01
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "管理端 5xx 比例超过 1%"
+          description: "按 /api/v1/admin/ 接口与 request_id 定位；若为新版本引入，按运维手册执行回滚。"
+
+      - alert: GudaAdminDeniedSpike
+        expr: delta(guda_admin_denied_requests[5m]) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "管理端 5 分钟内 401/403 超过 100 次"
+          description: "疑似越权扫描或权限配置异常；检索 guda.admin 日志中的 action=console.access_denied 与来源 IP。"
+
+      - alert: GudaExportJobFailed
+        expr: guda_admin_export_failures > 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "24 小时内导出失败超过 3 次"
+          description: "检查 Celery worker、私有目录磁盘与 `ExportJob.error_message`；必要时重跑任务。"
+

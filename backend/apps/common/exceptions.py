@@ -62,6 +62,11 @@ def log_console_denied(request, http_status: int, code: str) -> None:
         },
     )
 
+    # 指标计数：只累加缓存，不落数据库（T7.5）
+    from apps.console.metrics import record_denied_access
+
+    record_denied_access()
+
 
 class BusinessError(Exception):
     """业务异常：携带业务码、HTTP 状态与结构化补充信息。"""
@@ -171,6 +176,8 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
         if http_status in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN):
             log_console_denied(context.get("request"), http_status, code)
         response = Response(build_error_payload(code, message, detail), status=http_status)
+        if isinstance(exc, Throttled) and exc.wait is not None:
+            response["Retry-After"] = str(max(int(exc.wait), 1))
         return response
 
     if isinstance(exc, Http404):

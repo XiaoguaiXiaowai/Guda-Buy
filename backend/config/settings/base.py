@@ -185,6 +185,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        # 仅对 /api/v1/admin/** 写方法生效，其余请求直接放行（T7.1）
+        "apps.console.throttles.AdminWriteThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/min",
@@ -192,6 +194,7 @@ REST_FRAMEWORK = {
         "login": "5/min",
         "register": "3/min",
         "email_code": "3/min",
+        "admin_write": "120/min",
         "admin_export": "10/hour",
     },
     "UNAUTHENTICATED_USER": None,

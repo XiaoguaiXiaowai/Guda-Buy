@@ -14,5 +14,8 @@ REST_FRAMEWORK = {  # noqa: F405
         "login": "600/min",
         "register": "600/min",
         "email_code": "600/min",
+        # 视图级限流不受 GUDA_DISABLE_THROTTLE 影响，E2E 需放宽导出配额
+        "admin_export": "1000/hour",
+        "admin_write": "6000/min",
     },
 }
